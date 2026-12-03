@@ -2,6 +2,7 @@
 
 const STORAGE_KEY = "trainingslog-v1";
 const HISTORY_FILTERS_KEY = "fittimo-history-filters-v1";
+const CURRENT_VIEW_KEY = "fittimo-current-view";
 const WORKOUT_CATEGORIES = ["Brust & Schulter", "Rücken & Bauch", "Arme"];
 const DAILY_MOTIVATION = [
   { text: "Du musst heute niemandem etwas beweisen. Halte einfach dein Wort an dich selbst: antreten, konzentriert bleiben und den nächsten Schritt gehen." },
@@ -1335,10 +1336,28 @@ function render() {
   elements.proteinGoal.value = state.goals.protein ?? "";
 }
 
+function initialView() {
+  try {
+    const savedView = sessionStorage.getItem(CURRENT_VIEW_KEY);
+    return elements.views.some((view) => view.id === `${savedView}-view`) ? savedView : "home";
+  } catch (error) {
+    showNotice(`Letzte Ansicht konnte nicht geladen werden: ${error.message}`);
+    return "home";
+  }
+}
+
+let currentView = initialView();
+
 function showView(viewName) {
   const viewId = `${viewName}-view`;
   if (!elements.views.some((view) => view.id === viewId)) {
     return;
+  }
+  currentView = viewName;
+  try {
+    sessionStorage.setItem(CURRENT_VIEW_KEY, currentView);
+  } catch (error) {
+    showNotice(`Letzte Ansicht konnte nicht gespeichert werden: ${error.message}`);
   }
   const selectedTab = viewName === "home" ? null : viewName;
   elements.tabs.forEach((tab) => tab.classList.toggle("is-active", tab.dataset.view === selectedTab));
@@ -1786,7 +1805,7 @@ if (state) {
   }
   scheduleNutritionDayRollover();
 }
-showView("home");
+showView(currentView);
 
 window.addEventListener("focus", syncCurrentNutritionDay);
 document.addEventListener("visibilitychange", () => {
