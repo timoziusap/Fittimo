@@ -13,9 +13,15 @@
   </head>
   <body>
     <header class="app-header">
-      <a class="brand" href="#" aria-label="Fittimo Startseite">
-        <span class="brand-mark" aria-hidden="true">F</span>
-        <span>Fittimo</span>
+      <a class="brand" id="home-link" href="#start" aria-label="Fittimo Startseite">
+        <svg class="brand-logo" viewBox="0 0 112 56" aria-hidden="true">
+          <g fill="none" stroke="#ed1c32" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" opacity=".38">
+            <path d="M8 28h96"/>
+            <path d="M18 18v20m-7-15v10m86-15v20m7-15v10"/>
+          </g>
+          <text x="10" y="27" fill="#f5f5f5" font-family="Impact, 'Arial Narrow', sans-serif" font-size="27" font-weight="900" letter-spacing=".5">Fit</text>
+          <text x="38" y="49" fill="#ed1c32" font-family="Impact, 'Arial Narrow', sans-serif" font-size="26" font-weight="900" letter-spacing=".2">Timo</text>
+        </svg>
       </a>
       <span class="offline-label">Nur auf diesem Gerät</span>
     </header>
@@ -30,7 +36,19 @@
 
       <p class="notice" id="app-notice" role="status" aria-live="polite"></p>
 
-      <section class="view" id="training-view">
+      <section class="view" id="home-view">
+        <div class="home-welcome">
+          <p id="home-greeting"></p>
+          <h1 class="home-date" id="home-date"></h1>
+        </div>
+        <section class="motivation-card" aria-label="Tagesmotivation">
+          <p>TAGESMOTIVATION</p>
+          <blockquote id="daily-motivation"></blockquote>
+          <cite id="motivation-attribution" class="motivation-attribution"></cite>
+        </section>
+      </section>
+
+      <section class="view is-hidden" id="training-view">
         <div class="section-heading">
           <h2>Training</h2>
         </div>
@@ -47,6 +65,10 @@
               <p class="workout-date-label" id="workout-date-label"></p>
               <h3 id="workout-category-title">Trainingstag auswählen</h3>
             </div>
+            <label class="field historical-workout-date is-hidden" id="history-workout-date-field">
+              <span>Datum</span>
+              <input id="history-workout-date" type="date">
+            </label>
             <button class="button button-secondary" id="finish-workout" type="button">Training beenden</button>
           </div>
 
@@ -76,21 +98,26 @@
               <p class="workout-date-label">Ernährung</p>
               <h3 id="nutrition-day-date"></h3>
             </div>
+            <button class="button button-secondary is-hidden" id="back-to-history" type="button">Zurück zum Verlauf</button>
           </div>
           <div class="panel nutrition-summary" id="nutrition-summary"></div>
           <form class="panel food-form" id="food-form">
             <h3 id="food-form-title">Mahlzeit</h3>
             <label class="field">
               <span>Name</span>
-              <input id="food-name" name="name" type="text" maxlength="100" placeholder="z. B. Haferflocken" required>
+              <input id="food-name" name="name" type="text" maxlength="100" required>
+            </label>
+            <label class="field is-hidden" id="food-order-field">
+              <span>Reihenfolge</span>
+              <select id="food-order" name="mealOrder" required disabled></select>
             </label>
             <label class="field">
               <span>Kalorien (kcal)</span>
-              <input id="food-calories" name="calories" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="450" required>
+              <input id="food-calories" name="calories" type="number" min="0" max="100000" step="1" inputmode="numeric" required>
             </label>
             <label class="field">
               <span>Protein (g)</span>
-              <input id="food-protein" name="protein" type="number" min="0" max="10000" step="0.1" inputmode="decimal" placeholder="28" required>
+              <input id="food-protein" name="protein" type="number" min="0" max="10000" step="0.1" inputmode="decimal" required>
             </label>
             <div class="form-actions form-submit">
               <button class="button button-primary" id="food-submit" type="submit">Hinzufügen</button>
@@ -153,11 +180,11 @@
           <h3 class="field-wide">Tagesziele</h3>
           <label class="field">
             <span>Kalorien (kcal)</span>
-            <input id="calorie-goal" name="calories" type="text" inputmode="numeric" maxlength="6" placeholder="z. B. 2300" required>
+            <input id="calorie-goal" name="calories" type="text" inputmode="numeric" maxlength="6" required>
           </label>
           <label class="field">
             <span>Protein (g)</span>
-            <input id="protein-goal" name="protein" type="text" inputmode="decimal" maxlength="7" placeholder="z. B. 150" required>
+            <input id="protein-goal" name="protein" type="text" inputmode="decimal" maxlength="7" required>
           </label>
           <button class="button button-primary form-submit" type="submit">Ziel aktualisieren</button>
           <p class="goal-save-status form-submit" id="goal-save-status" role="status" aria-live="polite"></p>
@@ -170,11 +197,11 @@
           <h3 id="machine-form-title">Maschine hinzufügen</h3>
           <label class="field field-wide">
             <span>Name der Maschine</span>
-            <input name="name" type="text" maxlength="60" placeholder="z. B. Brustpresse" required>
+            <input name="name" type="text" maxlength="60" required>
           </label>
           <label class="field field-wide">
             <span>Muskelgruppe</span>
-            <input name="muscleGroup" type="text" maxlength="60" placeholder="z. B. Brust" required>
+            <input name="muscleGroup" type="text" maxlength="60" required>
           </label>
           <label class="field field-wide">
             <span>Maschinenbild (optional)</span>
@@ -186,15 +213,15 @@
           </div>
           <label class="field">
             <span>Ab Wiederholungen</span>
-            <input name="minReps" type="number" min="1" max="100" step="1" placeholder="z. B. 6" required>
+            <input name="minReps" type="number" min="1" max="100" step="1" required>
           </label>
           <label class="field">
             <span>Bis Wiederholungen</span>
-            <input name="maxReps" type="number" min="1" max="100" step="1" placeholder="z. B. 8" required>
+            <input name="maxReps" type="number" min="1" max="100" step="1" required>
           </label>
           <label class="field">
             <span>Gewichtssprung (kg)</span>
-            <input name="increment" type="number" min="0.1" max="500" step="0.1" placeholder="z. B. 5" required>
+            <input name="increment" type="number" min="0.1" max="500" step="0.1" required>
           </label>
           <div class="form-actions form-submit">
             <button class="button button-primary" id="machine-submit" type="submit">Maschine speichern</button>
@@ -221,6 +248,7 @@
           <button class="tab is-active" type="button" data-detail-tab="nutrition">Ernährung</button>
           <button class="tab" type="button" data-detail-tab="training">Training</button>
         </div>
+        <div class="history-edit-actions" id="history-edit-actions"></div>
         <section id="detail-nutrition" class="detail-panel"></section>
         <section id="detail-training" class="detail-panel is-hidden"></section>
       </dialog>

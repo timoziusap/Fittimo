@@ -3,9 +3,36 @@
 const STORAGE_KEY = "trainingslog-v1";
 const HISTORY_FILTERS_KEY = "fittimo-history-filters-v1";
 const WORKOUT_CATEGORIES = ["Brust & Schulter", "Rücken & Bauch", "Arme"];
+const DAILY_MOTIVATION = [
+  { text: "Du musst heute niemandem etwas beweisen. Halte einfach dein Wort an dich selbst: antreten, konzentriert bleiben und den nächsten Schritt gehen." },
+  { text: "Fortschritt fühlt sich selten spektakulär an. Meist ist er die Entscheidung, heute wieder anzufangen, obwohl niemand zusieht." },
+  { text: "Du brauchst keinen perfekten Tag. Fang mit dem an, was du hast, und bring dich mit jedem Satz deinem Ziel ein Stück näher." },
+  { text: "Dein Körper verändert sich nicht durch große Versprechen, sondern durch kleine Entscheidungen, die du auch an gewöhnlichen Tagen durchziehst." },
+  { text: "Wenn du heute nur ein Stück weiterkommst als gestern, war es kein verlorener Tag. Bleib dran – Stärke wächst Schritt für Schritt." },
+  { text: "Leichte Tage testen deine Gewohnheiten. Schwierige Tage zeigen dir, was du aufgebaut hast. Bleib ruhig und mach weiter." },
+  { text: "Du musst nicht jedes Training gewinnen. Komm wieder, arbeite sauber und gib dem Fortschritt die Zeit, die er braucht." },
+  { text: "Motivation bringt dich an den Start. Disziplin hält dich auf Kurs, bis aus deinem Plan eine echte Veränderung wird." },
+  { text: "Jeder Satz, jede bewusste Mahlzeit und jede gute Pause gehört zu deinem Weg. Mach heute den nächsten Schritt mit Absicht." },
+  { text: "Fortschritt kommt nicht immer schnell. Doch wenn du dranbleibst, wird aus jedem unscheinbaren Training ein Teil deiner Stärke." },
+  { text: "Wenn dein innerer Schweinehund laut wird, antworte nicht mit Ausreden. Fang klein an – der erste Schritt bringt dich in Bewegung." },
+  { text: "Niemand sieht jede Entscheidung, die du triffst. Doch genau diese stillen Entscheidungen bauen die Stärke auf, auf die du stolz sein wirst." },
+  { text: "Eine starke Routine entsteht nicht in einem perfekten Monat, sondern an den Tagen, an denen du trotzdem auftauchst." },
+  { text: "Du darfst langsam gehen und Pausen brauchen. Gib dein Ziel nicht auf – Beständigkeit bringt dich weiter als Eile." },
+  { text: "Der nächste Schritt muss nicht groß sein. Er muss nur in die Richtung führen, in die du wirklich willst." },
+  { text: "Trainiere mit Plan, iss bewusst und gib dir die Zeit, die echte Veränderung braucht. Du bist bereits auf dem Weg." },
+  { text: "Nicht jeder Tag fühlt sich stark an. Trainiere trotzdem ehrlich, bleib geduldig und lass deine Konstanz den Rest erledigen." },
+  { text: "No human is limited.", author: "Eliud Kipchoge" },
+  { text: "Pressure is a privilege.", author: "Billie Jean King" },
+  { text: "Be quick, but don't hurry.", author: "John Wooden" },
+];
 
 const elements = {
   notice: document.querySelector("#app-notice"),
+  homeLink: document.querySelector("#home-link"),
+  homeGreeting: document.querySelector("#home-greeting"),
+  homeDate: document.querySelector("#home-date"),
+  dailyMotivation: document.querySelector("#daily-motivation"),
+  motivationAttribution: document.querySelector("#motivation-attribution"),
   tabs: [...document.querySelectorAll("nav.tabs > .tab")],
   views: [...document.querySelectorAll(".view")],
   newWorkout: document.querySelector("#new-workout"),
@@ -21,6 +48,7 @@ const elements = {
   workoutExercises: document.querySelector("#workout-exercises"),
   nutritionDay: document.querySelector("#nutrition-day"),
   nutritionDayDate: document.querySelector("#nutrition-day-date"),
+  backToHistory: document.querySelector("#back-to-history"),
   nutritionSick: document.querySelector("#nutrition-sick"),
   historyList: document.querySelector("#history-list"),
   emptyHistory: document.querySelector("#empty-history"),
@@ -45,6 +73,8 @@ const elements = {
   foodForm: document.querySelector("#food-form"),
   foodFormTitle: document.querySelector("#food-form-title"),
   foodName: document.querySelector("#food-name"),
+  foodOrderField: document.querySelector("#food-order-field"),
+  foodOrder: document.querySelector("#food-order"),
   foodCalories: document.querySelector("#food-calories"),
   foodProtein: document.querySelector("#food-protein"),
   foodSubmit: document.querySelector("#food-submit"),
@@ -55,9 +85,12 @@ const elements = {
   detailDate: document.querySelector("#detail-date"),
   detailTitle: document.querySelector("#detail-title"),
   detailTabs: document.querySelector("#detail-tabs"),
+  historyEditActions: document.querySelector("#history-edit-actions"),
   detailNutrition: document.querySelector("#detail-nutrition"),
   detailTraining: document.querySelector("#detail-training"),
   closeHistoryDetail: document.querySelector("#close-history-detail"),
+  historyWorkoutDateField: document.querySelector("#history-workout-date-field"),
+  historyWorkoutDate: document.querySelector("#history-workout-date"),
 };
 
 function showNotice(message) {
@@ -151,6 +184,7 @@ function isValidState(value) {
         typeof entry.id === "string"
         && typeof entry.date === "string"
         && typeof entry.name === "string"
+        && (entry.mealOrder === undefined || (Number.isInteger(entry.mealOrder) && entry.mealOrder > 0))
         && Number.isFinite(entry.calories)
         && Number.isFinite(entry.protein))))
     && (value.nutritionDays === undefined || (
@@ -203,6 +237,23 @@ function loadState() {
 
   parsed.photos ??= {};
   parsed.foodEntries ??= [];
+  const entriesByDate = new Map();
+  for (const entry of parsed.foodEntries) {
+    if (!entriesByDate.has(entry.date)) {
+      entriesByDate.set(entry.date, []);
+    }
+    entriesByDate.get(entry.date).push(entry);
+  }
+  for (const entries of entriesByDate.values()) {
+    entries.sort((a, b) => {
+      const orderA = Number.isInteger(a.mealOrder) && a.mealOrder > 0 ? a.mealOrder : Infinity;
+      const orderB = Number.isInteger(b.mealOrder) && b.mealOrder > 0 ? b.mealOrder : Infinity;
+      return orderA - orderB;
+    });
+    entries.forEach((entry, index) => {
+      entry.mealOrder = index + 1;
+    });
+  }
   parsed.nutritionDays ??= [];
   for (const day of parsed.nutritionDays) {
     day.forgotten ??= false;
@@ -261,7 +312,9 @@ function saveState() {
 }
 
 function activeWorkout() {
-  return state.workouts.find((workout) => workout.id === state.activeWorkoutId) ?? null;
+  return state.workouts.find((workout) => workout.id === state.activeWorkoutId)
+    ?? state.workouts.find((workout) => workout.id === historyEditingWorkoutId)
+    ?? null;
 }
 
 function makeId() {
@@ -282,6 +335,19 @@ function nextDateString(dateString) {
   date.setDate(date.getDate() + 1);
   const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return localDate.toISOString().slice(0, 10);
+}
+
+function renderHome() {
+  const date = todayString();
+  const [year, month, day] = date.split("-").map(Number);
+  const dayIndex = Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
+  const weekday = new Intl.DateTimeFormat("de-DE", { weekday: "long" })
+    .format(new Date(`${date}T12:00:00`));
+  const motivation = DAILY_MOTIVATION[dayIndex % DAILY_MOTIVATION.length];
+  elements.homeGreeting.textContent = "Guten Tag, Timo";
+  elements.homeDate.textContent = `${weekday}, ${formatDate(date)}`;
+  elements.dailyMotivation.textContent = motivation.text;
+  elements.motivationAttribution.textContent = motivation.author ? `— ${motivation.author}` : "";
 }
 
 function formatDate(dateString) {
@@ -432,6 +498,7 @@ function renderMachineChoices(workout) {
 
 function renderWorkout() {
   const workout = activeWorkout();
+  const isEditingHistoryWorkout = Boolean(historyEditingWorkoutId);
   elements.workoutLanding.classList.toggle("is-hidden", Boolean(workout));
   elements.workoutSession.classList.toggle("is-hidden", !workout);
   elements.machineChoices.replaceChildren();
@@ -443,8 +510,11 @@ function renderWorkout() {
   }
 
   elements.workoutDateLabel.textContent = formatWorkoutDate(workout.date);
+  elements.historyWorkoutDateField.classList.toggle("is-hidden", !isEditingHistoryWorkout);
+  elements.historyWorkoutDate.value = isEditingHistoryWorkout ? workout.date : "";
+  elements.finishWorkout.textContent = isEditingHistoryWorkout ? "Zurück zum Verlauf" : "Training beenden";
   const hasCategory = WORKOUT_CATEGORIES.includes(workout.category);
-  elements.workoutCategoryPicker.classList.toggle("is-hidden", hasCategory);
+  elements.workoutCategoryPicker.classList.toggle("is-hidden", hasCategory && !isEditingHistoryWorkout);
   elements.workoutMachineStep.classList.toggle("is-hidden", !hasCategory);
   elements.workoutCategoryTitle.textContent = hasCategory
     ? `${workout.category} · Training ${trainingNumber(workout)}`
@@ -600,7 +670,19 @@ function nutritionDayFor(date) {
 }
 
 function nutritionEntriesFor(date) {
-  return state.foodEntries.filter((entry) => entry.date === date);
+  return state.foodEntries
+    .filter((entry) => entry.date === date)
+    .sort((a, b) => b.mealOrder - a.mealOrder);
+}
+
+function orderedNutritionEntriesFor(date) {
+  return nutritionEntriesFor(date).sort((a, b) => a.mealOrder - b.mealOrder);
+}
+
+function renumberNutritionEntries(date, entries = orderedNutritionEntriesFor(date)) {
+  entries.forEach((entry, index) => {
+    entry.mealOrder = index + 1;
+  });
 }
 
 function nutritionTotals(entries) {
@@ -680,7 +762,7 @@ function appendFoodEntries(container, entries) {
     const row = document.createElement("div");
     row.className = "detail-food-row";
     const name = document.createElement("strong");
-    name.textContent = entry.name;
+    name.textContent = `${entry.mealOrder}. Mahlzeit · ${entry.name}`;
     const totals = document.createElement("span");
     totals.textContent = `${formatNumber(entry.calories)} kcal · ${formatNumber(entry.protein)} g Protein`;
     row.append(name, totals);
@@ -785,7 +867,12 @@ function appendTrainingDetails(container, workouts) {
     section.className = "detail-workout";
     const title = document.createElement("h3");
     title.textContent = workoutTitle(workout);
-    section.append(title);
+    const edit = document.createElement("button");
+    edit.className = "button button-secondary history-entry-edit";
+    edit.type = "button";
+    edit.textContent = "Training bearbeiten";
+    edit.addEventListener("click", () => startHistoryWorkoutEdit(workout.date, workout));
+    section.append(title, edit);
     for (const exercise of workout.exercises) {
       const profile = profileForExercise(exercise, true);
       const machine = document.createElement("div");
@@ -810,13 +897,79 @@ function appendTrainingDetails(container, workouts) {
   }
 }
 
+function historyDayFor(date) {
+  return {
+    date,
+    workouts: state.workouts.filter((workout) => workout.date === date),
+    nutrition: nutritionDayFor(date),
+  };
+}
+
+function startHistoryNutritionEdit(date) {
+  if (!nutritionDayFor(date)) {
+    const previousDay = state.nutritionDays
+      .filter((day) => day.date < date)
+      .sort((a, b) => b.date.localeCompare(a.date))[0];
+    const nutritionDay = {
+      date,
+      goals: { ...(previousDay?.goals ?? state.goals) },
+      sick: false,
+      forgotten: false,
+    };
+    state.nutritionDays.push(nutritionDay);
+    if (!saveState()) {
+      state.nutritionDays.pop();
+      return;
+    }
+  }
+  historyNutritionEditDate = date;
+  selectedNutritionDate = date;
+  cancelFoodEdit();
+  renderNutrition();
+  elements.historyDialog.close();
+  showView("nutrition");
+}
+
+function startHistoryWorkoutEdit(date, workout = null) {
+  if (state.activeWorkoutId) {
+    showNotice("Beende zuerst den aktuellen Trainingstag, bevor du einen älteren bearbeitest.");
+    return;
+  }
+
+  let selectedWorkout = workout;
+  let isNewWorkout = false;
+  if (!selectedWorkout) {
+    selectedWorkout = {
+      id: makeId(),
+      date,
+      createdAt: new Date().toISOString(),
+      exercises: [],
+    };
+    state.workouts.push(selectedWorkout);
+    if (!saveState()) {
+      state.workouts.pop();
+      return;
+    }
+    isNewWorkout = true;
+  }
+
+  historyEditingWorkoutId = selectedWorkout.id;
+  historyEditingDate = selectedWorkout.date;
+  historyEditingNewWorkout = isNewWorkout;
+  elements.historyDialog.close();
+  render();
+  showView("training");
+}
+
 function openHistoryDetail(day) {
   elements.detailDate.textContent = formatDate(day.date);
   elements.detailTitle.textContent = day.workouts.length && day.nutrition
     ? "Training & Ernährung"
     : day.workouts.length
       ? "Training"
-      : "Ernährung";
+      : day.nutrition
+        ? "Ernährung"
+        : "Tag";
   elements.detailNutrition.replaceChildren();
   elements.detailTraining.replaceChildren();
 
@@ -824,6 +977,18 @@ function openHistoryDetail(day) {
   const hasTraining = day.workouts.length > 0;
   const nutritionTab = elements.detailTabs.querySelector('[data-detail-tab="nutrition"]');
   const trainingTab = elements.detailTabs.querySelector('[data-detail-tab="training"]');
+  elements.historyEditActions.replaceChildren();
+  const nutritionEdit = document.createElement("button");
+  nutritionEdit.className = "button button-secondary";
+  nutritionEdit.type = "button";
+  nutritionEdit.textContent = hasNutrition ? "Ernährung bearbeiten" : "Ernährung ergänzen";
+  nutritionEdit.addEventListener("click", () => startHistoryNutritionEdit(day.date));
+  const addWorkout = document.createElement("button");
+  addWorkout.className = "button button-secondary";
+  addWorkout.type = "button";
+  addWorkout.textContent = "Trainingstag ergänzen";
+  addWorkout.addEventListener("click", () => startHistoryWorkoutEdit(day.date));
+  elements.historyEditActions.append(nutritionEdit, addWorkout);
   nutritionTab.classList.toggle("is-hidden", !hasNutrition);
   trainingTab.classList.toggle("is-hidden", !hasTraining);
   elements.detailNutrition.classList.toggle("is-hidden", !hasNutrition);
@@ -950,6 +1115,8 @@ function renderMachines() {
 function cancelFoodEdit() {
   editingFoodId = null;
   elements.foodForm.reset();
+  elements.foodOrder.disabled = true;
+  elements.foodOrderField.classList.add("is-hidden");
   elements.foodFormTitle.textContent = "Essen eintragen";
   elements.foodSubmit.textContent = "Eintrag hinzufügen";
   elements.cancelFoodEdit.classList.add("is-hidden");
@@ -958,8 +1125,13 @@ function cancelFoodEdit() {
 let editingFoodId = null;
 let selectedNutritionDate = null;
 let nutritionRolloverTimer = null;
+let historyNutritionEditDate = null;
+let historyEditingWorkoutId = null;
+let historyEditingDate = null;
+let historyEditingNewWorkout = false;
 
 function renderNutrition() {
+  elements.backToHistory.classList.toggle("is-hidden", !historyNutritionEditDate);
   const nutritionDay = nutritionDayFor(selectedNutritionDate);
   if (!nutritionDay) {
     elements.nutritionDayDate.textContent = formatDate(selectedNutritionDate);
@@ -978,8 +1150,10 @@ function renderNutrition() {
   for (const control of elements.foodForm.elements) {
     control.disabled = false;
   }
+  elements.foodOrder.disabled = !editingFoodId;
   elements.emptyFood.querySelector("h3").textContent = "Noch keine Mahlzeiten";
   elements.nutritionDayDate.textContent = formatDate(nutritionDay.date);
+  elements.backToHistory.classList.toggle("is-hidden", !historyNutritionEditDate);
   elements.nutritionSick.checked = nutritionDay.sick;
   elements.nutritionSummary.replaceChildren();
   appendNutritionProgress(elements.nutritionSummary, nutritionDay, nutritionEntriesFor(nutritionDay.date));
@@ -992,10 +1166,13 @@ function renderNutrition() {
     const description = document.createElement("div");
     description.className = "food-description";
     const name = document.createElement("h3");
-    name.textContent = entry.name;
+    name.textContent = `${entry.mealOrder}. Mahlzeit`;
+    const mealName = document.createElement("p");
+    mealName.className = "food-entry-name";
+    mealName.textContent = entry.name;
     const nutrition = document.createElement("p");
     nutrition.textContent = `${formatNumber(entry.calories)} kcal · ${formatNumber(entry.protein)} g Protein`;
-    description.append(name, nutrition);
+    description.append(name, mealName, nutrition);
     const actions = document.createElement("div");
     actions.className = "food-actions";
     const edit = document.createElement("button");
@@ -1005,6 +1182,18 @@ function renderNutrition() {
     edit.addEventListener("click", () => {
       editingFoodId = entry.id;
       elements.foodName.value = entry.name;
+      elements.foodOrder.replaceChildren();
+      const dayEntries = orderedNutritionEntriesFor(entry.date);
+      for (let position = 1; position <= dayEntries.length; position += 1) {
+        const option = document.createElement("option");
+        option.value = String(position);
+        option.textContent = `${position}. Mahlzeit`;
+        elements.foodOrder.append(option);
+      }
+      elements.foodOrder.max = String(dayEntries.length);
+      elements.foodOrder.value = String(entry.mealOrder);
+      elements.foodOrder.disabled = false;
+      elements.foodOrderField.classList.remove("is-hidden");
       elements.foodCalories.value = entry.calories;
       elements.foodProtein.value = entry.protein;
       elements.foodFormTitle.textContent = "Eintrag bearbeiten";
@@ -1017,8 +1206,9 @@ function renderNutrition() {
     remove.type = "button";
     remove.textContent = "Entfernen";
     remove.addEventListener("click", () => {
-      const previousEntries = state.foodEntries;
+      const previousEntries = state.foodEntries.map((item) => ({ ...item }));
       state.foodEntries = state.foodEntries.filter((item) => item.id !== entry.id);
+      renumberNutritionEntries(entry.date);
       if (editingFoodId === entry.id) {
         cancelFoodEdit();
       }
@@ -1038,6 +1228,7 @@ function renderNutrition() {
 function ensureCurrentNutritionDay() {
   const date = todayString();
   const previousDate = selectedNutritionDate;
+  const displayDate = historyNutritionEditDate ?? date;
   selectedNutritionDate = date;
   const updates = [];
   for (const day of state.nutritionDays) {
@@ -1094,13 +1285,17 @@ function ensureCurrentNutritionDay() {
       update.day.forgotten = update.previous;
     }
     state.nutritionDays.splice(state.nutritionDays.length - additions.length, additions.length);
+    selectedNutritionDate = displayDate;
     return previousDate !== date;
   }
 
   const needsRender = previousDate !== date || needsSave;
   if (previousDate !== date) {
-    cancelFoodEdit();
+    if (!historyNutritionEditDate) {
+      cancelFoodEdit();
+    }
   }
+  selectedNutritionDate = displayDate;
   return needsRender;
 }
 
@@ -1135,8 +1330,27 @@ function render() {
   renderHistory();
   renderMachines();
   renderNutrition();
+  renderHome();
   elements.calorieGoal.value = state.goals.calories ?? "";
   elements.proteinGoal.value = state.goals.protein ?? "";
+}
+
+let lastSectionView = null;
+
+function showView(viewName) {
+  const viewId = `${viewName}-view`;
+  if (!elements.views.some((view) => view.id === viewId)) {
+    return;
+  }
+  if (viewName !== "home") {
+    lastSectionView = viewName;
+  }
+  const selectedTab = viewName === "home" ? null : viewName;
+  elements.tabs.forEach((tab) => tab.classList.toggle("is-active", tab.dataset.view === selectedTab));
+  elements.views.forEach((view) => view.classList.toggle("is-hidden", view.id !== viewId));
+  if (viewName === "home") {
+    renderHome();
+  }
 }
 
 function addMachineToWorkout(machineId) {
@@ -1161,13 +1375,14 @@ function addMachineToWorkout(machineId) {
   render();
 }
 
-elements.tabs.forEach((tab) => {
-  tab.addEventListener("click", () => {
-    const viewName = tab.dataset.view;
-    elements.tabs.forEach((item) => item.classList.toggle("is-active", item === tab));
-    elements.views.forEach((view) => view.classList.toggle("is-hidden", view.id !== `${viewName}-view`));
-  });
+elements.homeLink.addEventListener("click", (event) => {
+  event.preventDefault();
+  showView("home");
 });
+
+for (const navigationButton of elements.tabs) {
+  navigationButton.addEventListener("click", () => showView(navigationButton.dataset.view));
+}
 
 for (const filter of [elements.historyType, elements.historyCategory, elements.historyLimit]) {
   filter.addEventListener("change", saveHistoryFilters);
@@ -1184,6 +1399,19 @@ elements.detailTabs.addEventListener("click", (event) => {
   }
   elements.detailNutrition.classList.toggle("is-hidden", selectedTab !== "nutrition");
   elements.detailTraining.classList.toggle("is-hidden", selectedTab !== "training");
+});
+
+elements.backToHistory.addEventListener("click", () => {
+  const date = historyNutritionEditDate;
+  historyNutritionEditDate = null;
+  selectedNutritionDate = todayString();
+  cancelFoodEdit();
+  renderNutrition();
+  renderHistory();
+  showView("history");
+  if (date) {
+    openHistoryDetail(historyDayFor(date));
+  }
 });
 
 elements.closeHistoryDetail.addEventListener("click", () => elements.historyDialog.close());
@@ -1253,6 +1481,31 @@ elements.finishWorkout.addEventListener("click", () => {
   if (!workout) {
     return;
   }
+  if (historyEditingWorkoutId) {
+    if (historyEditingNewWorkout && workout.exercises.length === 0) {
+      if (!window.confirm("Dieser Trainingstag enthält noch keine Maschinen. Möchtest du ihn verwerfen?")) {
+        return;
+      }
+      const workoutIndex = state.workouts.findIndex((entry) => entry.id === workout.id);
+      state.workouts.splice(workoutIndex, 1);
+      if (!saveState()) {
+        state.workouts.splice(workoutIndex, 0, workout);
+        return;
+      }
+    } else if (!saveState()) {
+      return;
+    }
+
+    const returnDate = historyEditingDate;
+    historyEditingWorkoutId = null;
+    historyEditingDate = null;
+    historyEditingNewWorkout = false;
+    render();
+    showView("history");
+    openHistoryDetail(historyDayFor(returnDate));
+    return;
+  }
+
   if (workout.exercises.length === 0
     && !window.confirm("Dieser Trainingstag enthält noch keine Maschinen. Möchtest du ihn verwerfen?")) {
     return;
@@ -1270,6 +1523,24 @@ elements.finishWorkout.addEventListener("click", () => {
     }
     return;
   }
+  render();
+});
+
+elements.historyWorkoutDate.addEventListener("change", () => {
+  const workout = activeWorkout();
+  const nextDate = elements.historyWorkoutDate.value;
+  if (!historyEditingWorkoutId || !workout || !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+    renderWorkout();
+    return;
+  }
+  const previousDate = workout.date;
+  workout.date = nextDate;
+  if (!saveState()) {
+    workout.date = previousDate;
+    renderWorkout();
+    return;
+  }
+  historyEditingDate = nextDate;
   render();
 });
 
@@ -1466,17 +1737,29 @@ elements.foodForm.addEventListener("submit", (event) => {
 
   const existing = state.foodEntries.find((entry) => entry.id === editingFoodId);
   if (existing) {
-    const previous = { ...existing };
+    const position = Number(elements.foodOrder.value);
+    const dayEntries = orderedNutritionEntriesFor(selectedNutritionDate);
+    if (!Number.isInteger(position) || position < 1 || position > dayEntries.length) {
+      showNotice("Bitte wähle eine gültige Reihenfolge für die Mahlzeit.");
+      return;
+    }
+    const previousEntries = state.foodEntries.map((entry) => ({ ...entry }));
+    const oldPosition = dayEntries.findIndex((entry) => entry.id === existing.id);
+    dayEntries.splice(oldPosition, 1);
+    dayEntries.splice(position - 1, 0, existing);
+    renumberNutritionEntries(selectedNutritionDate, dayEntries);
     Object.assign(existing, { name, calories, protein });
     if (!saveState()) {
-      Object.assign(existing, previous);
+      state.foodEntries = previousEntries;
       return;
     }
   } else {
+    const mealOrder = orderedNutritionEntriesFor(selectedNutritionDate).length + 1;
     const entry = {
       id: makeId(),
       date: selectedNutritionDate,
       name,
+      mealOrder,
       calories,
       protein,
     };
@@ -1508,6 +1791,7 @@ if (state) {
   }
   scheduleNutritionDayRollover();
 }
+showView("home");
 
 window.addEventListener("focus", syncCurrentNutritionDay);
 document.addEventListener("visibilitychange", () => {

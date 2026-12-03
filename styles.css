@@ -47,23 +47,14 @@ button {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
   color: var(--ink);
-  font-size: 15px;
-  font-weight: 750;
-  letter-spacing: -0.02em;
   text-decoration: none;
 }
 
-.brand-mark {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border-radius: 10px;
-  color: white;
-  background: var(--green);
-  font-size: 17px;
+.brand-logo {
+  display: block;
+  width: 96px;
+  height: 48px;
 }
 
 .offline-label {
@@ -79,7 +70,7 @@ button {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #49a878;
+  background: var(--muted);
 }
 
 .app-main {
@@ -132,7 +123,7 @@ h1 {
   padding: 5px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--surface);
 }
 
 .tab {
@@ -151,8 +142,74 @@ h1 {
 }
 
 .tab.is-active {
-  color: var(--green-dark);
-  background: var(--green-soft);
+  color: var(--ink);
+  background: var(--green);
+}
+
+#home-view {
+  display: flex;
+  min-height: min(66vh, 620px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(22px, 5vh, 42px);
+  padding: 28px 8px 56px;
+  text-align: center;
+}
+
+.home-welcome {
+  width: 100%;
+  margin: 0;
+}
+
+.home-welcome > p {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.home-date {
+  max-width: 680px;
+  margin: 0 auto;
+  font-size: clamp(25px, 6vw, 43px);
+  line-height: 1.15;
+}
+
+.motivation-card {
+  width: 100%;
+  max-width: 690px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.motivation-card > p {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.motivation-card blockquote {
+  margin: 0;
+  font-size: clamp(21px, 4.7vw, 31px);
+  font-weight: 700;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.motivation-attribution {
+  display: block;
+  min-height: 1.4em;
+  margin-top: 15px;
+  color: var(--muted);
+  font-size: 13px;
+  font-style: normal;
 }
 
 .section-heading {
@@ -199,7 +256,7 @@ h3 {
 }
 
 .button-primary {
-  color: white;
+  color: var(--ink);
   background: var(--green);
 }
 
@@ -210,11 +267,11 @@ h3 {
 .button-secondary {
   border-color: var(--line);
   color: var(--ink);
-  background: white;
+  background: var(--surface);
 }
 
 .button-secondary:hover {
-  background: #f9fbf9;
+  background: var(--muted);
 }
 
 .button-danger {
@@ -223,13 +280,13 @@ h3 {
   border: 1px solid transparent;
   border-radius: 9px;
   color: var(--red);
-  background: #fff0f0;
+  background: var(--surface);
   font-size: 12px;
   font-weight: 700;
 }
 
 .button-danger:hover {
-  background: #ffe1e2;
+  background: var(--muted);
 }
 
 .panel,
@@ -240,7 +297,7 @@ h3 {
   border: 1px solid var(--line);
   border-radius: 15px;
   background: var(--surface);
-  box-shadow: 0 4px 16px rgba(28, 52, 39, 0.035);
+  box-shadow: none;
 }
 
 .workout-toolbar {
@@ -259,7 +316,7 @@ h3 {
 }
 
 .field > span {
-  color: #536159;
+  color: var(--ink);
   font-size: 11px;
   font-weight: 700;
 }
@@ -269,23 +326,23 @@ h3 {
   width: 100%;
   height: 42px;
   padding: 0 11px;
-  border: 1px solid #dfe6e1;
+  border: 1px solid var(--line);
   border-radius: 9px;
   outline: none;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
   font-size: 13px;
 }
 
 .field input:focus,
 .field select:focus {
-  border-color: #75a88a;
-  box-shadow: 0 0 0 3px rgba(39, 116, 81, 0.11);
+  border-color: var(--green);
+  box-shadow: none;
 }
 
 .field input:disabled {
-  color: #828b85;
-  background: #f6f8f6;
+  color: var(--muted);
+  background: var(--surface);
 }
 
 .exercise-list,
@@ -331,14 +388,14 @@ h3 {
 
 .set-head {
   padding: 0 0 7px;
-  color: #87918a;
+  color: var(--muted);
   font-size: 10px;
   font-weight: 700;
 }
 
 .set-row {
   padding: 8px 0;
-  border-top: 1px solid #edf1ee;
+  border-top: 1px solid var(--line);
 }
 
 .set-number {
@@ -352,10 +409,10 @@ h3 {
   height: 38px;
   min-width: 0;
   padding: 0 9px;
-  border: 1px solid #e1e8e3;
+  border: 1px solid var(--line);
   border-radius: 8px;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
   font-size: 13px;
 }
 
@@ -372,14 +429,14 @@ h3 {
   place-items: center;
   border: 0;
   border-radius: 8px;
-  color: #77827a;
+  color: var(--muted);
   background: transparent;
   font-size: 18px;
 }
 
 .icon-button:hover {
   color: var(--red);
-  background: #fbefee;
+  background: var(--surface);
 }
 
 .add-set {
@@ -451,7 +508,7 @@ h3 {
 .history-exercise + .history-exercise {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid #edf1ee;
+  border-top: 1px solid var(--line);
 }
 
 .history-exercise h4 {
@@ -461,7 +518,7 @@ h3 {
 
 .history-exercise p {
   margin: 0;
-  color: #647169;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -617,12 +674,12 @@ h3 {
 .goal-save-status {
   min-height: 1.4em;
   margin: -5px 0 0;
-  color: #70c497;
+  color: var(--muted);
   font-size: 12px;
 }
 
 .goal-save-status.is-error {
-  color: #ff707c;
+  color: var(--ink);
 }
 
 .nutrition-summary {
@@ -660,13 +717,13 @@ h3 {
   border: 0;
   border-radius: 10px;
   overflow: hidden;
-  background: #eeeeee;
+  background: var(--muted);
   accent-color: var(--green);
 }
 
 .nutrition-metric progress::-webkit-progress-bar {
   border-radius: 10px;
-  background: #eeeeee;
+  background: var(--muted);
 }
 
 .nutrition-metric progress::-webkit-progress-value {
@@ -681,7 +738,7 @@ h3 {
 
 .nutrition-metric-over-goal .nutrition-metric-value,
 .nutrition-over-goal {
-  color: #ff707c;
+  color: var(--ink);
 }
 
 .nutrition-over-goal {
@@ -690,35 +747,35 @@ h3 {
 }
 
 .nutrition-metric-over-goal progress {
-  accent-color: #d94b59;
+  accent-color: var(--green);
 }
 
 .nutrition-metric-over-goal progress::-webkit-progress-value {
-  background: #d94b59;
+  background: var(--green);
 }
 
 .nutrition-metric-over-goal progress::-moz-progress-bar {
-  background: #d94b59;
+  background: var(--green);
 }
 
 .nutrition-metric-over-goal progress::-webkit-progress-bar {
-  background: #482328;
+  background: var(--green-soft);
 }
 
 .nutrition-metric-goal-met .nutrition-metric-value {
-  color: #70c497;
+  color: var(--muted);
 }
 
 .nutrition-metric-goal-met progress {
-  accent-color: #49a878;
+  accent-color: var(--green);
 }
 
 .nutrition-metric-goal-met progress::-webkit-progress-value {
-  background: #49a878;
+  background: var(--green);
 }
 
 .nutrition-metric-goal-met progress::-moz-progress-bar {
-  background: #49a878;
+  background: var(--green);
 }
 
 .food-form {
@@ -790,10 +847,10 @@ h3 {
   display: none;
   margin: 0 0 15px;
   padding: 11px 13px;
-  border: 1px solid #f0c9c6;
+  border: 1px solid var(--green);
   border-radius: 9px;
   color: var(--red);
-  background: #fff6f5;
+  background: var(--surface);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -815,19 +872,16 @@ h3 {
 
 body {
   background:
-    radial-gradient(ellipse at 50% -18rem, rgba(237, 28, 50, 0.1), transparent 38rem),
+    radial-gradient(ellipse at 50% -18rem, rgba(237, 28, 50, 0.08), transparent 38rem),
     var(--canvas);
 }
 
 .app-header {
-  border-bottom-color: #292b2e;
+  border-bottom-color: var(--line);
 }
 
 .brand {
-  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -0.035em;
+  flex: 0 0 auto;
 }
 
 h1,
@@ -849,40 +903,40 @@ h3,
 }
 
 .tabs {
-  border-color: #303235;
-  background: #191a1c;
+  border-color: var(--line);
+  background: var(--surface);
 }
 
 .tab {
-  color: #b7b9bc;
+  color: var(--muted);
 }
 
 .tab:hover {
-  color: #fff;
+  color: var(--ink);
 }
 
 .tab.is-active {
-  color: #fff;
+  color: var(--ink);
   background: var(--green);
 }
 
 .button-secondary {
-  border-color: #414448;
+  border-color: var(--line);
   color: var(--ink);
-  background: #242628;
+  background: var(--surface);
 }
 
 .button-secondary:hover {
-  background: #303235;
+  background: var(--muted);
 }
 
 .button-danger {
-  color: #ff7781;
-  background: #35191d;
+  color: var(--ink);
+  background: var(--green-soft);
 }
 
 .button-danger:hover {
-  background: #4a2026;
+  background: var(--muted);
 }
 
 .panel,
@@ -892,19 +946,19 @@ h3,
 .empty-state {
   border-color: var(--line);
   background: var(--surface);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.18);
+  box-shadow: none;
 }
 
 .field > span {
-  color: #d3d5d7;
+  color: var(--ink);
 }
 
 .field input,
 .field select,
 .set-row input {
-  border-color: #3a3d40;
+  border-color: var(--line);
   color: var(--ink);
-  background: #141618;
+  background: var(--surface);
   color-scheme: dark;
 }
 
@@ -912,59 +966,59 @@ h3,
 .field select:focus,
 .set-row input:focus {
   border-color: var(--green-dark);
-  box-shadow: 0 0 0 3px rgba(237, 28, 50, 0.18);
+  box-shadow: none;
 }
 
 .field input:disabled {
-  color: #85888b;
-  background: #202224;
+  color: var(--muted);
+  background: var(--surface);
 }
 
 .field input::placeholder,
 .set-row input::placeholder {
-  color: #85888b;
+  color: var(--muted);
 }
 
 .set-head {
-  color: #a4a7aa;
+  color: var(--muted);
 }
 
 .set-row {
-  border-top-color: #303235;
+  border-top-color: var(--line);
 }
 
 .suggestion {
-  color: #ff707c;
+  color: var(--ink);
 }
 
 .icon-button {
-  color: #b0b3b6;
+  color: var(--muted);
 }
 
 .icon-button:hover {
-  color: #ff7781;
-  background: #35191d;
+  color: var(--ink);
+  background: var(--green-soft);
 }
 
 .add-set {
-  color: #ff6573;
+  color: var(--muted);
 }
 
 .add-set:hover {
-  color: #ff929b;
+  color: var(--ink);
 }
 
 .empty-icon {
-  color: #ff6573;
-  background: #35191d;
+  color: var(--ink);
+  background: var(--green-soft);
 }
 
 .history-exercise + .history-exercise {
-  border-top-color: #303235;
+  border-top-color: var(--line);
 }
 
 .history-exercise p {
-  color: #c0c2c4;
+  color: var(--muted);
 }
 
 .machine-detail,
@@ -973,18 +1027,18 @@ h3,
 .history-muscle,
 .nutrition-metric-label,
 .nutrition-remaining {
-  color: #b0b3b6;
+  color: var(--muted);
 }
 
 .nutrition-metric progress,
 .nutrition-metric progress::-webkit-progress-bar {
-  background: #37393c;
+  background: var(--muted);
 }
 
 .notice {
-  border-color: #67343a;
-  color: #ff9aa2;
-  background: #2e191c;
+  border-color: var(--green);
+  color: var(--ink);
+  background: var(--green-soft);
 }
 
 @media (max-width: 620px) {
@@ -994,6 +1048,16 @@ h3,
 
   .app-main {
     width: min(100% - 28px, 880px);
+  }
+
+  #home-view {
+    min-height: 58vh;
+    padding: 24px 4px 44px;
+  }
+
+  .brand-logo {
+    width: 88px;
+    height: 44px;
   }
 
   .intro {
@@ -1185,10 +1249,10 @@ h3,
 .history-training-label {
   display: inline-flex;
   padding: 5px 8px;
-  border: 1px solid #553137;
+  border: 1px solid var(--green);
   border-radius: 7px;
-  color: #ff9aa2;
-  background: #2e191c;
+  color: var(--ink);
+  background: var(--green-soft);
   font-size: 11px;
   font-weight: 700;
 }
@@ -1200,8 +1264,8 @@ h3,
   margin-top: 10px;
   padding: 4px 8px;
   border-radius: 7px;
-  color: #ff9aa2;
-  background: #3a2024;
+  color: var(--ink);
+  background: var(--green-soft);
   font-size: 10px;
   font-weight: 750;
 }
@@ -1209,7 +1273,7 @@ h3,
 .forgotten-badge {
   border: 1px solid var(--line);
   color: var(--muted);
-  background: #222426;
+  background: var(--surface);
 }
 
 .history-detail-dialog {
@@ -1224,8 +1288,7 @@ h3,
 }
 
 .history-detail-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(3px);
+  background: var(--green);
 }
 
 .detail-header,
@@ -1250,6 +1313,17 @@ h3,
 
 .detail-tabs .tab {
   border: 1px solid var(--line);
+}
+
+.history-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.history-entry-edit {
+  margin: 0 0 10px;
 }
 
 .detail-panel .nutrition-summary {
@@ -1283,7 +1357,7 @@ h3,
 }
 
 .detail-workout h3 {
-  color: #ff7581;
+  color: var(--ink);
   font-size: 14px;
 }
 
@@ -1296,6 +1370,10 @@ h3,
 .nutrition-day-header {
   align-items: center;
   padding: 14px 0;
+}
+
+.historical-workout-date {
+  min-width: 150px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1489,11 +1567,13 @@ h3,
 .machine-choice:focus-visible {
   border-color: var(--green);
   outline: none;
-  background: #222426;
+  background: var(--muted);
 }
 
 .machine-choice:disabled {
   cursor: default;
+  color: var(--ink);
+  background: var(--surface);
 }
 
 .machine-choice > img,
@@ -1508,8 +1588,8 @@ h3,
 .machine-choice-placeholder {
   display: grid;
   place-items: center;
-  color: #ff7581;
-  background: #35191d;
+  color: var(--ink);
+  background: var(--green-soft);
   font-family: "Trebuchet MS", "Segoe UI", sans-serif;
   font-size: 20px;
   font-weight: 800;
@@ -1531,7 +1611,7 @@ h3,
 
 .machine-choice-status {
   grid-column: 2;
-  color: #ff7581;
+  color: var(--ink);
 }
 
 .machine-choices-empty {
@@ -1552,7 +1632,7 @@ h3,
 }
 
 .next-target {
-  color: #ff7581;
+  color: var(--ink);
   font-size: 13px;
   font-weight: 750;
 }
@@ -1568,8 +1648,8 @@ h3,
   margin: 0 18px 14px;
   padding: 11px 12px;
   border-radius: 9px;
-  color: #d3d5d7;
-  background: #141618;
+  color: var(--ink);
+  background: var(--surface);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1580,7 +1660,7 @@ h3,
 
 .history-group-title {
   margin: 0 0 9px;
-  color: #ff7581;
+  color: var(--ink);
   font-size: 14px;
 }
 
