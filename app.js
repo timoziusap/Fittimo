@@ -1,6 +1,7 @@
 "use strict";
 
 const STORAGE_KEY = "trainingslog-v1";
+const HISTORY_FILTERS_KEY = "fittimo-history-filters-v1";
 const WORKOUT_CATEGORIES = ["Brust & Schulter", "Rücken & Bauch", "Arme"];
 
 const elements = {
@@ -67,6 +68,45 @@ function showNotice(message) {
 function hideNotice() {
   elements.notice.textContent = "";
   elements.notice.classList.remove("is-visible");
+}
+
+function restoreHistoryFilters() {
+  try {
+    const raw = localStorage.getItem(HISTORY_FILTERS_KEY);
+    if (raw === null) {
+      return null;
+    }
+
+    const filters = JSON.parse(raw);
+    const isAllowedValue = (select, value) =>
+      [...select.options].some((option) => option.value === value);
+    if (!filters || typeof filters !== "object"
+      || !isAllowedValue(elements.historyType, filters.type)
+      || !isAllowedValue(elements.historyCategory, filters.category)
+      || !isAllowedValue(elements.historyLimit, filters.limit)) {
+      throw new Error("Die gespeicherten Verlaufsfilter sind ungültig.");
+    }
+
+    elements.historyType.value = filters.type;
+    elements.historyCategory.value = filters.category;
+    elements.historyLimit.value = filters.limit;
+    return null;
+  } catch (error) {
+    return `Verlaufsfilter konnten nicht geladen werden: ${error.message}`;
+  }
+}
+
+function saveHistoryFilters() {
+  try {
+    localStorage.setItem(HISTORY_FILTERS_KEY, JSON.stringify({
+      type: elements.historyType.value,
+      category: elements.historyCategory.value,
+      limit: elements.historyLimit.value,
+    }));
+    renderHistory();
+  } catch (error) {
+    showNotice(`Verlaufsfilter konnten nicht gespeichert werden: ${error.message}`);
+  }
 }
 
 function isOptionalNumber(value) {
@@ -1130,7 +1170,7 @@ elements.tabs.forEach((tab) => {
 });
 
 for (const filter of [elements.historyType, elements.historyCategory, elements.historyLimit]) {
-  filter.addEventListener("change", renderHistory);
+  filter.addEventListener("change", saveHistoryFilters);
 }
 
 elements.detailTabs.addEventListener("click", (event) => {
@@ -1383,9 +1423,17 @@ elements.nutritionGoalsForm.addEventListener("submit", (event) => {
     return;
   }
   const oldGoals = state.goals;
+  const todayDay = nutritionDayFor(todayString());
+  if (!todayDay) {
+    showNotice("Das heutige Tagesziel konnte nicht gefunden werden. Bitte lade die App neu.");
+    return;
+  }
+  const oldTodayGoals = todayDay.goals;
   state.goals = { calories, protein };
+  todayDay.goals = { calories, protein };
   if (!saveState()) {
     state.goals = oldGoals;
+    todayDay.goals = oldTodayGoals;
     elements.goalSaveStatus.textContent = "Speichern fehlgeschlagen. Bitte versuche es erneut.";
     elements.goalSaveStatus.classList.add("is-error");
     return;
@@ -1449,11 +1497,15 @@ if (state && state.activeWorkoutId && !state.workouts.some((workout) => workout.
 }
 
 if (state) {
+  const historyFilterError = restoreHistoryFilters();
   ensureCurrentNutritionDay();
   if (nutritionDayFor(todayString())) {
     saveState();
   }
   render();
+  if (historyFilterError) {
+    showNotice(historyFilterError);
+  }
   scheduleNutritionDayRollover();
 }
 
