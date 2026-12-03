@@ -1338,7 +1338,7 @@ function render() {
 
 function initialView() {
   try {
-    const savedView = sessionStorage.getItem(CURRENT_VIEW_KEY);
+    const savedView = localStorage.getItem(CURRENT_VIEW_KEY);
     return elements.views.some((view) => view.id === `${savedView}-view`) ? savedView : "home";
   } catch (error) {
     showNotice(`Letzte Ansicht konnte nicht geladen werden: ${error.message}`);
@@ -1348,17 +1348,21 @@ function initialView() {
 
 let currentView = initialView();
 
+function saveCurrentView() {
+  try {
+    localStorage.setItem(CURRENT_VIEW_KEY, currentView);
+  } catch (error) {
+    showNotice(`Letzte Ansicht konnte nicht gespeichert werden: ${error.message}`);
+  }
+}
+
 function showView(viewName) {
   const viewId = `${viewName}-view`;
   if (!elements.views.some((view) => view.id === viewId)) {
     return;
   }
   currentView = viewName;
-  try {
-    sessionStorage.setItem(CURRENT_VIEW_KEY, currentView);
-  } catch (error) {
-    showNotice(`Letzte Ansicht konnte nicht gespeichert werden: ${error.message}`);
-  }
+  saveCurrentView();
   const selectedTab = viewName === "home" ? null : viewName;
   elements.tabs.forEach((tab) => tab.classList.toggle("is-active", tab.dataset.view === selectedTab));
   elements.views.forEach((view) => view.classList.toggle("is-hidden", view.id !== viewId));
@@ -1807,11 +1811,24 @@ if (state) {
 }
 showView(currentView);
 
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted) {
+    return;
+  }
+  try {
+    localStorage.removeItem(CURRENT_VIEW_KEY);
+  } catch (error) {
+    console.error("Letzte Ansicht konnte beim Schließen nicht zurückgesetzt werden.", error);
+  }
+});
+
 window.addEventListener("focus", syncCurrentNutritionDay);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
     syncCurrentNutritionDay();
     scheduleNutritionDayRollover();
+  } else {
+    saveCurrentView();
   }
 });
 
