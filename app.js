@@ -2,8 +2,6 @@
 
 const STORAGE_KEY = "trainingslog-v1";
 const HISTORY_FILTERS_KEY = "fittimo-history-filters-v1";
-const CURRENT_VIEW_KEY = "fittimo-current-view";
-const LAST_SECTION_VIEW_KEY = "fittimo-last-section-view";
 const WORKOUT_CATEGORIES = ["Brust & Schulter", "Rücken & Bauch", "Arme"];
 const DAILY_MOTIVATION = [
   { text: "Du musst heute niemandem etwas beweisen. Halte einfach dein Wort an dich selbst: antreten, konzentriert bleiben und den nächsten Schritt gehen." },
@@ -1337,25 +1335,10 @@ function render() {
   elements.proteinGoal.value = state.goals.protein ?? "";
 }
 
-let lastSectionView = sessionStorage.getItem(LAST_SECTION_VIEW_KEY);
-if (!elements.tabs.some((tab) => tab.dataset.view === lastSectionView)) {
-  lastSectionView = null;
-}
-let currentView = sessionStorage.getItem(CURRENT_VIEW_KEY);
-if (currentView !== "home" && !elements.tabs.some((tab) => tab.dataset.view === currentView)) {
-  currentView = "home";
-}
-
 function showView(viewName) {
   const viewId = `${viewName}-view`;
   if (!elements.views.some((view) => view.id === viewId)) {
     return;
-  }
-  currentView = viewName;
-  sessionStorage.setItem(CURRENT_VIEW_KEY, currentView);
-  if (viewName !== "home") {
-    lastSectionView = viewName;
-    sessionStorage.setItem(LAST_SECTION_VIEW_KEY, viewName);
   }
   const selectedTab = viewName === "home" ? null : viewName;
   elements.tabs.forEach((tab) => tab.classList.toggle("is-active", tab.dataset.view === selectedTab));
@@ -1389,7 +1372,7 @@ function addMachineToWorkout(machineId) {
 
 elements.homeLink.addEventListener("click", (event) => {
   event.preventDefault();
-  showView(currentView);
+  showView("home");
 });
 
 for (const navigationButton of elements.tabs) {
