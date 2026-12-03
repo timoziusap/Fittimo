@@ -39,6 +39,7 @@ const elements = {
   nutritionGoalsForm: document.querySelector("#nutrition-goals-form"),
   calorieGoal: document.querySelector("#calorie-goal"),
   proteinGoal: document.querySelector("#protein-goal"),
+  goalSaveStatus: document.querySelector("#goal-save-status"),
   nutritionSummary: document.querySelector("#nutrition-summary"),
   foodForm: document.querySelector("#food-form"),
   foodFormTitle: document.querySelector("#food-form-title"),
@@ -1366,20 +1367,39 @@ elements.machineForm.addEventListener("submit", (event) => {
 
 elements.nutritionGoalsForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const calories = Number(elements.calorieGoal.value);
-  const protein = Number(elements.proteinGoal.value);
-  if (!Number.isInteger(calories) || calories < 1 || !Number.isFinite(protein) || protein <= 0) {
-    showNotice("Bitte gib ein Kalorienziel größer als 0 und ein Proteinziel größer als 0 ein.");
+  elements.goalSaveStatus.textContent = "";
+  elements.goalSaveStatus.classList.remove("is-error");
+
+  const calorieInput = elements.calorieGoal.value.trim();
+  const proteinInput = elements.proteinGoal.value.trim().replace(",", ".");
+  const calories = Number(calorieInput);
+  const protein = Number(proteinInput);
+  if (!/^\d+$/.test(calorieInput) || !Number.isInteger(calories)
+    || calories < 1 || calories > 100000
+    || !/^\d+(?:\.\d{1,2})?$/.test(proteinInput)
+    || !Number.isFinite(protein) || protein < 0.1 || protein > 10000) {
+    elements.goalSaveStatus.textContent = "Bitte gültige Ziele eingeben: Kalorien als ganze Zahl, Protein bis 2 Nachkommastellen.";
+    elements.goalSaveStatus.classList.add("is-error");
     return;
   }
   const oldGoals = state.goals;
   state.goals = { calories, protein };
   if (!saveState()) {
     state.goals = oldGoals;
+    elements.goalSaveStatus.textContent = "Speichern fehlgeschlagen. Bitte versuche es erneut.";
+    elements.goalSaveStatus.classList.add("is-error");
     return;
   }
   render();
+  elements.goalSaveStatus.textContent = "Tagesziele gespeichert.";
 });
+
+for (const input of [elements.calorieGoal, elements.proteinGoal]) {
+  input.addEventListener("input", () => {
+    elements.goalSaveStatus.textContent = "";
+    elements.goalSaveStatus.classList.remove("is-error");
+  });
+}
 
 elements.foodForm.addEventListener("submit", (event) => {
   event.preventDefault();
