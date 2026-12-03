@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "fittimo-v29";
+const CACHE_NAME = "fittimo-v30";
 const APP_FILES = [
   "./",
   "./index.html",

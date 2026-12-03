@@ -34,6 +34,12 @@ const elements = {
   homeDate: document.querySelector("#home-date"),
   dailyMotivation: document.querySelector("#daily-motivation"),
   motivationAttribution: document.querySelector("#motivation-attribution"),
+  homeTodoList: document.querySelector("#home-todo-list"),
+  todoProgress: document.querySelector("#todo-progress"),
+  emptyHomeTodos: document.querySelector("#empty-home-todos"),
+  completedTodosSection: document.querySelector("#completed-todos-section"),
+  toggleCompletedTodos: document.querySelector("#toggle-completed-todos"),
+  completedTodoList: document.querySelector("#completed-todo-list"),
   tabs: [...document.querySelectorAll("nav.tabs > .tab")],
   views: [...document.querySelectorAll(".view")],
   newWorkout: document.querySelector("#new-workout"),
@@ -67,6 +73,10 @@ const elements = {
   historyCategory: document.querySelector("#history-category"),
   historyLimit: document.querySelector("#history-limit"),
   nutritionGoalsForm: document.querySelector("#nutrition-goals-form"),
+  todoForm: document.querySelector("#todo-form"),
+  todoTitle: document.querySelector("#todo-title"),
+  todoAdminList: document.querySelector("#todo-admin-list"),
+  emptyAdminTodos: document.querySelector("#empty-admin-todos"),
   calorieGoal: document.querySelector("#calorie-goal"),
   proteinGoal: document.querySelector("#protein-goal"),
   goalSaveStatus: document.querySelector("#goal-save-status"),
@@ -89,6 +99,8 @@ const elements = {
   historyEditActions: document.querySelector("#history-edit-actions"),
   detailNutrition: document.querySelector("#detail-nutrition"),
   detailTraining: document.querySelector("#detail-training"),
+  detailTodos: document.querySelector("#detail-todos"),
+  todoCheckupTab: document.querySelector('[data-detail-tab="todos"]'),
   closeHistoryDetail: document.querySelector("#close-history-detail"),
   historyWorkoutDateField: document.querySelector("#history-workout-date-field"),
   historyWorkoutDate: document.querySelector("#history-workout-date"),
@@ -201,6 +213,20 @@ function isValidState(value) {
       typeof value.goals === "object"
       && isOptionalNumber(value.goals.calories)
       && isOptionalNumber(value.goals.protein)))
+    && (value.todos === undefined || (
+      Array.isArray(value.todos)
+      && value.todos.every((todo) =>
+        typeof todo.id === "string"
+        && typeof todo.title === "string")))
+    && (value.todoDays === undefined || (
+      Array.isArray(value.todoDays)
+      && value.todoDays.every((day) =>
+        typeof day.date === "string"
+        && Array.isArray(day.items)
+        && day.items.every((item) =>
+          typeof item.id === "string"
+          && typeof item.title === "string"
+          && typeof item.completed === "boolean"))))
     && (value.photos === undefined || (
       typeof value.photos === "object"
       && Object.values(value.photos).every((photo) => typeof photo === "string" && photo.startsWith("data:image/"))));
@@ -227,6 +253,8 @@ function loadState() {
       foodEntries: [],
       nutritionDays: [],
       goals: { calories: null, protein: null },
+      todos: [],
+      todoDays: [],
       photos: {},
     };
   }
@@ -256,6 +284,8 @@ function loadState() {
     });
   }
   parsed.nutritionDays ??= [];
+  parsed.todos ??= [];
+  parsed.todoDays ??= [];
   for (const day of parsed.nutritionDays) {
     day.forgotten ??= false;
   }
@@ -325,6 +355,27 @@ function makeId() {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+function todoDayFor(date) {
+  return state.todoDays.find((day) => day.date === date) ?? null;
+}
+
+function ensureTodoDay(date) {
+  let day = todoDayFor(date);
+  if (!day) {
+    day = {
+      date,
+      items: state.todos.map((todo) => ({ ...todo, completed: false })),
+    };
+    state.todoDays.push(day);
+  }
+  for (const todo of state.todos) {
+    if (!day.items.some((item) => item.id === todo.id)) {
+      day.items.push({ ...todo, completed: false });
+    }
+  }
+  return day;
+}
+
 function todayString() {
   const now = new Date();
   const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
@@ -349,6 +400,62 @@ function renderHome() {
   elements.homeDate.textContent = `${weekday}, ${formatDate(date)}`;
   elements.dailyMotivation.textContent = motivation.text;
   elements.motivationAttribution.textContent = motivation.author ? `— ${motivation.author}` : "";
+  renderHomeTodos(date);
+}
+
+function createTodoListItem(item, completed = false) {
+  const row = document.createElement("li");
+  row.className = `todo-item${completed ? " is-completed" : ""}`;
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = completed;
+  checkbox.disabled = completed;
+  checkbox.setAttribute("aria-label", completed ? `Erledigt: ${item.title}` : `${item.title} erledigen`);
+  const title = document.createElement("span");
+  title.textContent = item.title;
+  row.append(checkbox, title);
+  return { row, checkbox };
+}
+
+function renderHomeTodos(date) {
+  const day = todoDayFor(date);
+  const activeItems = state.todos.map((todo) => {
+    const savedItem = day?.items.find((item) => item.id === todo.id);
+    return savedItem ?? { ...todo, completed: false };
+  });
+  const pendingItems = activeItems.filter((item) => !item.completed);
+  const completedItems = activeItems.filter((item) => item.completed);
+  elements.homeTodoList.replaceChildren();
+  elements.completedTodoList.replaceChildren();
+  elements.todoProgress.textContent = `${completedItems.length} von ${activeItems.length} erledigt`;
+  elements.emptyHomeTodos.classList.toggle("is-hidden", activeItems.length > 0);
+  elements.homeTodoList.classList.toggle("is-hidden", pendingItems.length === 0);
+  elements.completedTodosSection.classList.toggle("is-hidden", completedItems.length === 0);
+  elements.completedTodoList.classList.add("is-hidden");
+  elements.toggleCompletedTodos.setAttribute("aria-expanded", "false");
+  elements.toggleCompletedTodos.textContent = "Erledigte To Dos anzeigen";
+
+  for (const item of pendingItems) {
+    const { row, checkbox } = createTodoListItem(item);
+    checkbox.addEventListener("change", () => {
+      const todoDay = ensureTodoDay(date);
+      const savedItem = todoDay.items.find((entry) => entry.id === item.id);
+      if (!savedItem) {
+        return;
+      }
+      savedItem.completed = true;
+      if (!saveState()) {
+        savedItem.completed = false;
+        return;
+      }
+      render();
+    });
+    elements.homeTodoList.append(row);
+  }
+
+  for (const item of completedItems) {
+    elements.completedTodoList.append(createTodoListItem(item, true).row);
+  }
 }
 
 function formatDate(dateString) {
@@ -726,12 +833,22 @@ function appendNutritionProgress(container, day, entries) {
       progress.setAttribute("aria-label", `${metric.label}: ${formatNumber(metric.value)} von ${formatNumber(metric.goal)} ${metric.unit}`);
       item.append(progress);
     }
-    if (metric.label === "Kalorien" && exceeded) {
-      const overage = document.createElement("span");
-      overage.className = "nutrition-over-goal";
-      overage.textContent = `${formatNumber(metric.value - metric.goal)} kcal über Ziel`;
-      item.append(overage);
+    const remaining = metric.goal === null
+      ? null
+      : Math.round((metric.goal - metric.value) * 100) / 100;
+    const remainingLabel = document.createElement("span");
+    remainingLabel.className = "nutrition-remaining";
+    if (remaining === null) {
+      remainingLabel.textContent = "Kein Tagesziel festgelegt";
+    } else if (remaining > 0) {
+      remainingLabel.textContent = `Noch ${formatNumber(remaining)} ${metric.unit} offen`;
+    } else if (remaining === 0) {
+      remainingLabel.textContent = "Tagesziel erreicht";
+    } else {
+      remainingLabel.classList.add("nutrition-over-goal");
+      remainingLabel.textContent = `Ziel um ${formatNumber(Math.abs(remaining))} ${metric.unit} überschritten`;
     }
+    item.append(remainingLabel);
     metricList.append(item);
   }
   container.append(metricList);
@@ -784,7 +901,12 @@ function renderHistory() {
   const days = new Map();
   const ensureDay = (date) => {
     if (!days.has(date)) {
-      days.set(date, { date, workouts: [], nutrition: nutritionDayFor(date) });
+      days.set(date, {
+        date,
+        workouts: [],
+        nutrition: nutritionDayFor(date),
+        todos: todoDayFor(date),
+      });
     }
     return days.get(date);
   };
@@ -794,6 +916,9 @@ function renderHistory() {
   for (const day of state.nutritionDays) {
     ensureDay(day.date).nutrition = day;
   }
+  for (const day of state.todoDays) {
+    ensureDay(day.date).todos = day;
+  }
 
   const selectedType = elements.historyType.value;
   const selectedCategory = elements.historyCategory.value;
@@ -802,17 +927,21 @@ function renderHistory() {
     .filter((day) => {
       const hasTraining = day.workouts.length > 0;
       const hasNutrition = Boolean(day.nutrition);
+      const hasTodos = Boolean(day.todos?.items.length);
       if (selectedType === "training" && !hasTraining) {
         return false;
       }
       if (selectedType === "nutrition" && !hasNutrition) {
         return false;
       }
+      if (selectedType === "todo" && !hasTodos) {
+        return false;
+      }
       if (selectedCategory !== "all"
         && !day.workouts.some((workout) => workout.category === selectedCategory)) {
         return false;
       }
-      return hasTraining || hasNutrition;
+      return hasTraining || hasNutrition || hasTodos;
     })
     .sort((a, b) => b.date.localeCompare(a.date));
   const visibleDays = limit === "all" ? filtered : filtered.slice(0, Number(limit));
@@ -847,6 +976,14 @@ function renderHistory() {
         trainingPreview.append(label);
       }
       card.append(trainingPreview);
+    }
+
+    if (day.todos?.items.length) {
+      const completedCount = day.todos.items.filter((item) => item.completed).length;
+      const todoPreview = document.createElement("span");
+      todoPreview.className = "history-todo-preview";
+      todoPreview.textContent = `To Dos · ${completedCount} von ${day.todos.items.length} erledigt`;
+      card.append(todoPreview);
     }
 
     card.addEventListener("click", () => openHistoryDetail(day));
@@ -898,11 +1035,23 @@ function appendTrainingDetails(container, workouts) {
   }
 }
 
+function appendTodoDetails(container, day) {
+  const list = document.createElement("ul");
+  list.className = "todo-list";
+  for (const item of day.items) {
+    const { row, checkbox } = createTodoListItem(item, item.completed);
+    checkbox.disabled = true;
+    list.append(row);
+  }
+  container.append(list);
+}
+
 function historyDayFor(date) {
   return {
     date,
     workouts: state.workouts.filter((workout) => workout.date === date),
     nutrition: nutritionDayFor(date),
+    todos: todoDayFor(date),
   };
 }
 
@@ -964,20 +1113,25 @@ function startHistoryWorkoutEdit(date, workout = null) {
 
 function openHistoryDetail(day) {
   elements.detailDate.textContent = formatDate(day.date);
+  const hasNutrition = Boolean(day.nutrition);
+  const hasTraining = day.workouts.length > 0;
+  const hasTodos = Boolean(day.todos?.items.length);
   elements.detailTitle.textContent = day.workouts.length && day.nutrition
     ? "Training & Ernährung"
     : day.workouts.length
       ? "Training"
       : day.nutrition
         ? "Ernährung"
-        : "Tag";
+        : hasTodos
+          ? "To Do Check-up"
+          : "Tag";
   elements.detailNutrition.replaceChildren();
   elements.detailTraining.replaceChildren();
+  elements.detailTodos.replaceChildren();
 
-  const hasNutrition = Boolean(day.nutrition);
-  const hasTraining = day.workouts.length > 0;
   const nutritionTab = elements.detailTabs.querySelector('[data-detail-tab="nutrition"]');
   const trainingTab = elements.detailTabs.querySelector('[data-detail-tab="training"]');
+  const todoTab = elements.todoCheckupTab;
   elements.historyEditActions.replaceChildren();
   const nutritionEdit = document.createElement("button");
   nutritionEdit.className = "button button-secondary";
@@ -994,8 +1148,10 @@ function openHistoryDetail(day) {
   trainingTab.classList.toggle("is-hidden", !hasTraining);
   elements.detailNutrition.classList.toggle("is-hidden", !hasNutrition);
   elements.detailTraining.classList.toggle("is-hidden", hasNutrition || !hasTraining);
+  elements.detailTodos.classList.toggle("is-hidden", hasNutrition || hasTraining || !hasTodos);
   nutritionTab.classList.toggle("is-active", hasNutrition);
   trainingTab.classList.toggle("is-active", !hasNutrition && hasTraining);
+  todoTab.classList.toggle("is-active", !hasNutrition && !hasTraining && hasTodos);
 
   if (hasNutrition) {
     const progress = document.createElement("div");
@@ -1006,6 +1162,14 @@ function openHistoryDetail(day) {
   }
   if (hasTraining) {
     appendTrainingDetails(elements.detailTraining, day.workouts);
+  }
+  if (hasTodos) {
+    appendTodoDetails(elements.detailTodos, day.todos);
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "detail-empty";
+    empty.textContent = "Für diesen Tag sind keine To Dos dokumentiert.";
+    elements.detailTodos.append(empty);
   }
   elements.historyDialog.showModal();
 }
@@ -1111,6 +1275,43 @@ function renderMachines() {
     elements.machineList.append(card);
   }
   elements.emptyMachines.classList.toggle("is-hidden", state.machines.length > 0);
+}
+
+function renderTodos() {
+  elements.todoAdminList.replaceChildren();
+  for (const todo of state.todos) {
+    const row = document.createElement("div");
+    row.className = "todo-admin-item";
+    const title = document.createElement("span");
+    title.textContent = todo.title;
+    const remove = document.createElement("button");
+    remove.className = "button-danger";
+    remove.type = "button";
+    remove.textContent = "Entfernen";
+    remove.addEventListener("click", () => {
+      if (!window.confirm(`„${todo.title}“ aus den dauerhaften To Dos entfernen? Frühere Tagesstände bleiben im Verlauf erhalten.`)) {
+        return;
+      }
+      const previousTodos = state.todos;
+      const todayTodos = todoDayFor(todayString());
+      const previousTodayItems = todayTodos?.items.map((item) => ({ ...item }));
+      state.todos = state.todos.filter((item) => item.id !== todo.id);
+      if (todayTodos) {
+        todayTodos.items = todayTodos.items.filter((item) => item.id !== todo.id);
+      }
+      if (!saveState()) {
+        state.todos = previousTodos;
+        if (todayTodos) {
+          todayTodos.items = previousTodayItems;
+        }
+        return;
+      }
+      render();
+    });
+    row.append(title, remove);
+    elements.todoAdminList.append(row);
+  }
+  elements.emptyAdminTodos.classList.toggle("is-hidden", state.todos.length > 0);
 }
 
 function cancelFoodEdit() {
@@ -1308,6 +1509,14 @@ function syncCurrentNutritionDay() {
     renderNutrition();
     renderHistory();
   }
+  const date = todayString();
+  if (state.todos.length && !todoDayFor(date)) {
+    const newTodoDay = ensureTodoDay(date);
+    if (!saveState()) {
+      state.todoDays = state.todoDays.filter((day) => day !== newTodoDay);
+    }
+  }
+  renderHome();
 }
 
 function scheduleNutritionDayRollover() {
@@ -1330,6 +1539,7 @@ function render() {
   renderWorkout();
   renderHistory();
   renderMachines();
+  renderTodos();
   renderNutrition();
   renderHome();
   elements.calorieGoal.value = state.goals.calories ?? "";
@@ -1417,6 +1627,39 @@ elements.detailTabs.addEventListener("click", (event) => {
   }
   elements.detailNutrition.classList.toggle("is-hidden", selectedTab !== "nutrition");
   elements.detailTraining.classList.toggle("is-hidden", selectedTab !== "training");
+  elements.detailTodos.classList.toggle("is-hidden", selectedTab !== "todos");
+});
+
+elements.toggleCompletedTodos.addEventListener("click", () => {
+  const isExpanded = elements.toggleCompletedTodos.getAttribute("aria-expanded") === "true";
+  elements.toggleCompletedTodos.setAttribute("aria-expanded", String(!isExpanded));
+  elements.completedTodoList.classList.toggle("is-hidden", isExpanded);
+  elements.toggleCompletedTodos.textContent = isExpanded
+    ? "Erledigte To Dos anzeigen"
+    : "Erledigte To Dos ausblenden";
+});
+
+elements.todoForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const title = elements.todoTitle.value.trim();
+  if (!title) {
+    showNotice("Bitte gib einen Namen für das To Do ein.");
+    return;
+  }
+  const previousTodos = state.todos;
+  const previousTodoDays = state.todoDays.map((day) => ({
+    date: day.date,
+    items: day.items.map((item) => ({ ...item })),
+  }));
+  state.todos.push({ id: makeId(), title });
+  ensureTodoDay(todayString());
+  if (!saveState()) {
+    state.todos = previousTodos;
+    state.todoDays = previousTodoDays;
+    return;
+  }
+  elements.todoForm.reset();
+  render();
 });
 
 elements.backToHistory.addEventListener("click", () => {
@@ -1800,6 +2043,14 @@ if (state && state.activeWorkoutId && !state.workouts.some((workout) => workout.
 if (state) {
   const historyFilterError = restoreHistoryFilters();
   ensureCurrentNutritionDay();
+  if (state.todos.length) {
+    const existingTodoDay = todoDayFor(todayString());
+    const previousCount = existingTodoDay?.items.length ?? 0;
+    const todayTodos = ensureTodoDay(todayString());
+    if (!existingTodoDay || todayTodos.items.length !== previousCount) {
+      saveState();
+    }
+  }
   if (nutritionDayFor(todayString())) {
     saveState();
   }

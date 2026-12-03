@@ -2,6 +2,10 @@
 
 Fittimo ist ein installierbares Trainingstagebuch und Ernährungstagebuch. Die App speichert alle persönlichen Einträge lokal im Browser und benötigt kein Konto.
 
+Im Admin-Tab lassen sich dauerhafte To Dos anlegen. Sie erscheinen täglich auf der Startseite; erledigte Aufgaben werden ausgeblendet und sind im Tagesverlauf unter „To Do Check-up“ nachvollziehbar.
+
+Die Ernährungsansicht zeigt neben dem bisherigen Verzehr, wie viele Kalorien und wie viel Protein bis zum jeweiligen Tagesziel noch offen sind.
+
 ## Kostenlos auf Android bereitstellen
 
 GitHub Pages veröffentlicht die App kostenlos unter einer öffentlichen Webadresse. Der App-Quellcode ist dabei öffentlich sichtbar. Trainings- und Ernährungsdaten werden nicht hochgeladen; sie bleiben im lokalen Speicher des jeweiligen Geräts und Browsers.

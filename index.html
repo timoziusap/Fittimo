@@ -46,6 +46,20 @@
           <blockquote id="daily-motivation"></blockquote>
           <cite id="motivation-attribution" class="motivation-attribution"></cite>
         </section>
+        <section class="todo-card" aria-labelledby="home-todos-title">
+          <div class="todo-card-header">
+            <h2 id="home-todos-title">Deine To Dos</h2>
+            <p id="todo-progress"></p>
+          </div>
+          <ul class="todo-list" id="home-todo-list"></ul>
+          <p class="todo-empty is-hidden" id="empty-home-todos">Noch keine To Dos. Füge sie im Admin-Tab hinzu.</p>
+          <section class="completed-todos is-hidden" id="completed-todos-section">
+            <button class="button button-secondary completed-todos-toggle" id="toggle-completed-todos" type="button" aria-expanded="false">
+              Erledigte To Dos anzeigen
+            </button>
+            <ul class="todo-list is-hidden" id="completed-todo-list"></ul>
+          </section>
+        </section>
       </section>
 
       <section class="view is-hidden" id="training-view">
@@ -146,6 +160,7 @@
               <option value="all">Alle</option>
               <option value="training">Training</option>
               <option value="nutrition">Ernährung</option>
+              <option value="todo">To Dos</option>
             </select>
           </label>
           <label class="field">
@@ -189,6 +204,22 @@
           <button class="button button-primary form-submit" type="submit">Ziel aktualisieren</button>
           <p class="goal-save-status form-submit" id="goal-save-status" role="status" aria-live="polite"></p>
         </form>
+
+        <div class="admin-section-heading">
+          <h3>Dauerhafte To Dos</h3>
+        </div>
+        <form class="panel todo-form" id="todo-form">
+          <label class="field">
+            <span>Neue Aufgabe</span>
+            <input id="todo-title" name="title" type="text" maxlength="100" required>
+          </label>
+          <button class="button button-primary" type="submit">To Do hinzufügen</button>
+        </form>
+        <div class="todo-admin-list" id="todo-admin-list"></div>
+        <div class="empty-state" id="empty-admin-todos">
+          <h3>Noch keine To Dos</h3>
+          <p>Füge hier Aufgaben hinzu, die täglich auf deiner Startseite erscheinen.</p>
+        </div>
 
         <div class="admin-section-heading">
           <h3>Maschinen</h3>
@@ -247,10 +278,12 @@
         <div class="detail-tabs" id="detail-tabs">
           <button class="tab is-active" type="button" data-detail-tab="nutrition">Ernährung</button>
           <button class="tab" type="button" data-detail-tab="training">Training</button>
+          <button class="tab" type="button" data-detail-tab="todos">To Do Check-up</button>
         </div>
         <div class="history-edit-actions" id="history-edit-actions"></div>
         <section id="detail-nutrition" class="detail-panel"></section>
         <section id="detail-training" class="detail-panel is-hidden"></section>
+        <section id="detail-todos" class="detail-panel is-hidden"></section>
       </dialog>
     </main>
   </body>
