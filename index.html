@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101112">
+    <meta name="description" content="Dein einfaches Trainingstagebuch und Ernährungstagebuch.">
+    <title>Fittimo</title>
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <header class="app-header">
+      <a class="brand" href="#" aria-label="Fittimo Startseite">
+        <span class="brand-mark" aria-hidden="true">F</span>
+        <span>Fittimo</span>
+      </a>
+      <span class="offline-label">Nur auf diesem Gerät</span>
+    </header>
+
+    <main class="app-main">
+      <nav class="tabs" aria-label="Hauptnavigation">
+        <button class="tab is-active" type="button" data-view="training">Training</button>
+        <button class="tab" type="button" data-view="nutrition">Ernährung</button>
+        <button class="tab" type="button" data-view="history">Verlauf</button>
+        <button class="tab" type="button" data-view="admin">Admin</button>
+      </nav>
+
+      <p class="notice" id="app-notice" role="status" aria-live="polite"></p>
+
+      <section class="view" id="training-view">
+        <div class="section-heading">
+          <h2>Training</h2>
+        </div>
+
+        <div id="workout-landing" class="workout-landing">
+          <button class="button button-primary new-workout-button" id="new-workout" type="button">
+            <span aria-hidden="true">＋</span> Neuer Trainingstag
+          </button>
+        </div>
+
+        <section id="workout-session" class="workout-session is-hidden" aria-label="Aktueller Trainingstag">
+          <div class="workout-session-header">
+            <div>
+              <p class="workout-date-label" id="workout-date-label"></p>
+              <h3 id="workout-category-title">Trainingstag auswählen</h3>
+            </div>
+            <button class="button button-secondary" id="finish-workout" type="button">Training beenden</button>
+          </div>
+
+          <div id="workout-category-picker" class="category-picker">
+            <button class="category-choice" type="button" data-category="Brust &amp; Schulter">Brust &amp; Schulter</button>
+            <button class="category-choice" type="button" data-category="Rücken &amp; Bauch">Rücken &amp; Bauch</button>
+            <button class="category-choice" type="button" data-category="Arme">Arme</button>
+          </div>
+
+          <div id="workout-machine-step" class="workout-machine-step is-hidden">
+            <h3>Maschine auswählen</h3>
+            <div id="machine-choices" class="machine-choices"></div>
+            <p id="empty-machine-choices" class="machine-choices-empty is-hidden">Füge zuerst im Tab „Maschinen“ ein Gerät hinzu.</p>
+            <div id="workout-exercises" class="exercise-list"></div>
+          </div>
+        </section>
+      </section>
+
+      <section class="view is-hidden" id="nutrition-view">
+        <div class="section-heading">
+          <h2>Ernährung</h2>
+        </div>
+
+        <section id="nutrition-day" class="nutrition-day" aria-label="Ernährungstag">
+          <div class="nutrition-day-header">
+            <div>
+              <p class="workout-date-label">Ernährung</p>
+              <h3 id="nutrition-day-date"></h3>
+            </div>
+          </div>
+          <div class="panel nutrition-summary" id="nutrition-summary"></div>
+          <form class="panel food-form" id="food-form">
+            <h3 id="food-form-title">Mahlzeit</h3>
+            <label class="field">
+              <span>Name</span>
+              <input id="food-name" name="name" type="text" maxlength="100" placeholder="z. B. Haferflocken" required>
+            </label>
+            <label class="field">
+              <span>Kalorien (kcal)</span>
+              <input id="food-calories" name="calories" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="450" required>
+            </label>
+            <label class="field">
+              <span>Protein (g)</span>
+              <input id="food-protein" name="protein" type="number" min="0" max="10000" step="0.1" inputmode="decimal" placeholder="28" required>
+            </label>
+            <div class="form-actions form-submit">
+              <button class="button button-primary" id="food-submit" type="submit">Hinzufügen</button>
+              <button class="button button-secondary is-hidden" id="cancel-food-edit" type="button">Abbrechen</button>
+            </div>
+          </form>
+          <div id="food-list" class="food-list"></div>
+          <div id="empty-food" class="empty-state">
+            <h3>Noch keine Mahlzeiten</h3>
+          </div>
+          <label class="sick-toggle">
+            <input id="nutrition-sick" type="checkbox">
+            <span>Krank</span>
+          </label>
+        </section>
+      </section>
+
+      <section class="view is-hidden" id="history-view">
+        <div class="section-heading">
+          <h2>Verlauf</h2>
+        </div>
+        <div class="history-filters">
+          <label class="field">
+            <span>Einträge</span>
+            <select id="history-type">
+              <option value="all">Alle</option>
+              <option value="training">Training</option>
+              <option value="nutrition">Ernährung</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Trainingsart</span>
+            <select id="history-category">
+              <option value="all">Alle Muskelgruppen</option>
+              <option value="Brust & Schulter">Brust &amp; Schulter</option>
+              <option value="Rücken & Bauch">Rücken &amp; Bauch</option>
+              <option value="Arme">Arme</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Zeitraum</span>
+            <select id="history-limit">
+              <option value="3">Letzte 3 Tage</option>
+              <option value="10">Letzte 10 Tage</option>
+              <option value="all">Alle Tage</option>
+            </select>
+          </label>
+        </div>
+        <div id="history-list" class="history-list"></div>
+        <div id="empty-history" class="empty-state">
+          <h3>Keine passenden Tage</h3>
+        </div>
+      </section>
+
+      <section class="view is-hidden" id="admin-view">
+        <div class="section-heading">
+          <h2>Admin</h2>
+        </div>
+        <form class="panel nutrition-goals" id="nutrition-goals-form">
+          <h3 class="field-wide">Tagesziele</h3>
+          <label class="field">
+            <span>Kalorien (kcal)</span>
+            <input id="calorie-goal" name="calories" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="z. B. 2300" required>
+          </label>
+          <label class="field">
+            <span>Protein (g)</span>
+            <input id="protein-goal" name="protein" type="number" min="0.1" max="10000" step="0.1" inputmode="decimal" placeholder="z. B. 150" required>
+          </label>
+          <button class="button button-primary form-submit" type="submit">Ziele speichern</button>
+        </form>
+
+        <div class="admin-section-heading">
+          <h3>Maschinen</h3>
+        </div>
+        <form class="panel machine-form" id="machine-form">
+          <h3 id="machine-form-title">Maschine hinzufügen</h3>
+          <label class="field field-wide">
+            <span>Name der Maschine</span>
+            <input name="name" type="text" maxlength="60" placeholder="z. B. Brustpresse" required>
+          </label>
+          <label class="field field-wide">
+            <span>Muskelgruppe</span>
+            <input name="muscleGroup" type="text" maxlength="60" placeholder="z. B. Brust" required>
+          </label>
+          <label class="field field-wide">
+            <span>Maschinenbild (optional)</span>
+            <input id="machine-photo" name="photo" type="file" accept="image/*">
+          </label>
+          <div class="photo-preview-wrap is-hidden" id="photo-preview-wrap">
+            <img id="machine-photo-preview" alt="Vorschau des Maschinenbilds">
+            <button class="button button-secondary" id="remove-machine-photo" type="button">Bild entfernen</button>
+          </div>
+          <label class="field">
+            <span>Ab Wiederholungen</span>
+            <input name="minReps" type="number" min="1" max="100" step="1" placeholder="z. B. 6" required>
+          </label>
+          <label class="field">
+            <span>Bis Wiederholungen</span>
+            <input name="maxReps" type="number" min="1" max="100" step="1" placeholder="z. B. 8" required>
+          </label>
+          <label class="field">
+            <span>Gewichtssprung (kg)</span>
+            <input name="increment" type="number" min="0.1" max="500" step="0.1" placeholder="z. B. 5" required>
+          </label>
+          <div class="form-actions form-submit">
+            <button class="button button-primary" id="machine-submit" type="submit">Maschine speichern</button>
+            <button class="button button-secondary is-hidden" id="cancel-machine-edit" type="button">Abbrechen</button>
+          </div>
+        </form>
+        <div id="machine-list" class="machine-list"></div>
+        <div id="empty-machines" class="empty-state">
+          <span class="empty-icon" aria-hidden="true">▤</span>
+          <h3>Noch keine Maschinen</h3>
+          <p>Füge deine Maschinen hinzu.</p>
+        </div>
+      </section>
+
+      <dialog id="history-detail-dialog" class="history-detail-dialog">
+        <div class="detail-header">
+          <div>
+            <p class="workout-date-label" id="detail-date"></p>
+            <h2 id="detail-title">Tag</h2>
+          </div>
+          <button class="icon-button" id="close-history-detail" type="button" aria-label="Details schließen">×</button>
+        </div>
+        <div class="detail-tabs" id="detail-tabs">
+          <button class="tab is-active" type="button" data-detail-tab="nutrition">Ernährung</button>
+          <button class="tab" type="button" data-detail-tab="training">Training</button>
+        </div>
+        <section id="detail-nutrition" class="detail-panel"></section>
+        <section id="detail-training" class="detail-panel is-hidden"></section>
+      </dialog>
+    </main>
+  </body>
+</html>
