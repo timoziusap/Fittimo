@@ -1160,6 +1160,23 @@ h3,
   color: var(--red);
 }
 
+.auth-link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--red);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.auth-link:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .machine-transfer-actions {
   display: flex;
   flex-wrap: wrap;

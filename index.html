@@ -47,8 +47,8 @@
     <section class="auth-screen" id="auth-screen">
       <div class="auth-card">
         <p class="eyebrow" id="auth-brand">FITTIMO</p>
-        <h1>Anmelden</h1>
-        <p class="auth-description">Melde dich mit dem Konto an, das für dich eingerichtet wurde.</p>
+        <h1 id="auth-title">Anmelden</h1>
+        <p class="auth-description" id="auth-description">Melde dich mit dem Konto an, das für dich eingerichtet wurde.</p>
         <form class="panel auth-form" id="login-form">
           <label class="field">
             <span>E-Mail</span>
@@ -59,8 +59,21 @@
             <input id="login-password" name="password" type="password" autocomplete="current-password" required>
           </label>
           <button class="button button-primary" id="login-submit" type="submit">Anmelden</button>
+          <button class="auth-link" id="forgot-password" type="button">Passwort vergessen?</button>
           <p class="auth-status" id="auth-status" role="alert" aria-live="polite"></p>
           <button class="button button-secondary is-hidden" id="auth-retry" type="button">Erneut versuchen</button>
+        </form>
+        <form class="panel auth-form is-hidden" id="password-recovery-form">
+          <label class="field">
+            <span>Neues Passwort</span>
+            <input id="new-password" name="new-password" type="password" autocomplete="new-password" required>
+          </label>
+          <label class="field">
+            <span>Neues Passwort wiederholen</span>
+            <input id="new-password-confirm" name="new-password-confirm" type="password" autocomplete="new-password" required>
+          </label>
+          <button class="button button-primary" id="password-recovery-submit" type="submit">Passwort speichern</button>
+          <p class="auth-status" id="password-recovery-status" role="alert" aria-live="polite"></p>
         </form>
       </div>
     </section>

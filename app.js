@@ -32,6 +32,8 @@ const DAILY_MOTIVATION = [
 const elements = {
   authScreen: document.querySelector("#auth-screen"),
   authBrand: document.querySelector("#auth-brand"),
+  authTitle: document.querySelector("#auth-title"),
+  authDescription: document.querySelector("#auth-description"),
   appMain: document.querySelector("#app-main"),
   appManifest: document.querySelector("#app-manifest"),
   appFavicon: document.querySelector("#app-favicon"),
@@ -41,6 +43,12 @@ const elements = {
   loginEmail: document.querySelector("#login-email"),
   loginPassword: document.querySelector("#login-password"),
   loginSubmit: document.querySelector("#login-submit"),
+  forgotPassword: document.querySelector("#forgot-password"),
+  passwordRecoveryForm: document.querySelector("#password-recovery-form"),
+  newPassword: document.querySelector("#new-password"),
+  newPasswordConfirm: document.querySelector("#new-password-confirm"),
+  passwordRecoverySubmit: document.querySelector("#password-recovery-submit"),
+  passwordRecoveryStatus: document.querySelector("#password-recovery-status"),
   authStatus: document.querySelector("#auth-status"),
   authRetry: document.querySelector("#auth-retry"),
   logoutButton: document.querySelector("#logout-button"),
@@ -347,6 +355,7 @@ let activeDisplayName = "Timo";
 let persistedState = null;
 let saveQueue = Promise.resolve();
 let activationPromise = null;
+let passwordRecoveryPending = false;
 
 function cloneState(value) {
   return JSON.parse(JSON.stringify(value));
@@ -476,10 +485,33 @@ function saveState() {
   return true;
 }
 
-function setAuthStatus(message, isError = true) {
+function setAuthStatus(message, isError = true, showRetry = isError && Boolean(message)) {
   elements.authStatus.textContent = message;
   elements.authStatus.classList.toggle("is-error", isError);
-  elements.authRetry.classList.toggle("is-hidden", !message);
+  elements.authRetry.classList.toggle("is-hidden", !showRetry);
+}
+
+function setPasswordRecoveryStatus(message, isError = true) {
+  elements.passwordRecoveryStatus.textContent = message;
+  elements.passwordRecoveryStatus.classList.toggle("is-error", isError);
+}
+
+function showPasswordRecoveryForm(email = "") {
+  elements.loginForm.classList.add("is-hidden");
+  elements.passwordRecoveryForm.classList.remove("is-hidden");
+  elements.authTitle.textContent = "Neues Passwort festlegen";
+  elements.authDescription.textContent = "Lege ein neues Passwort für dein Konto fest.";
+  elements.loginEmail.value = email || elements.loginEmail.value;
+  elements.newPassword.value = "";
+  elements.newPasswordConfirm.value = "";
+  setPasswordRecoveryStatus("");
+}
+
+function showLoginForm() {
+  elements.loginForm.classList.remove("is-hidden");
+  elements.passwordRecoveryForm.classList.add("is-hidden");
+  elements.authTitle.textContent = "Anmelden";
+  elements.authDescription.textContent = "Melde dich mit dem Konto an, das für dich eingerichtet wurde.";
 }
 
 function resetAccountEditingState() {
@@ -495,17 +527,26 @@ function resetAccountEditingState() {
   clearTimeout(nutritionRolloverTimer);
 }
 
-function showSignedOutScreen(message = "") {
+function showSignedOutScreen(message = "", isError = true) {
   resetAccountEditingState();
   state = null;
   activeUserId = null;
   persistedState = null;
   elements.appMain.classList.add("is-hidden");
   elements.authScreen.classList.remove("is-hidden");
+  showLoginForm();
   elements.accountEmail.textContent = "Anmeldung erforderlich";
   elements.logoutButton.classList.add("is-hidden");
   elements.retrySync.classList.add("is-hidden");
-  setAuthStatus(message);
+  setAuthStatus(message, isError);
+}
+
+function isPasswordRecoveryCallback() {
+  const query = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.slice(1));
+  return query.get("type") === "recovery"
+    || hash.get("type") === "recovery"
+    || query.has("code");
 }
 
 function updateBranding(displayName, saveProfile) {
@@ -629,6 +670,11 @@ async function activateUser(user) {
 }
 
 function initializeAuthentication() {
+  passwordRecoveryPending = isPasswordRecoveryCallback();
+  if (passwordRecoveryPending) {
+    showPasswordRecoveryForm();
+  }
+
   const config = window.FITTIMO_SUPABASE_CONFIG;
   if (!window.supabase?.createClient || !config?.url || !config?.publishableKey) {
     setAuthStatus("Die Anmeldung benötigt eine Internetverbindung und eine gültige Supabase-Konfiguration.");
@@ -644,11 +690,17 @@ function initializeAuthentication() {
   });
 
   supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      passwordRecoveryPending = true;
+      showPasswordRecoveryForm(session?.user?.email ?? "");
+      return;
+    }
     if (event === "SIGNED_OUT") {
+      passwordRecoveryPending = false;
       showSignedOutScreen();
       return;
     }
-    if (event === "SIGNED_IN" && session?.user) {
+    if (event === "SIGNED_IN" && session?.user && !passwordRecoveryPending) {
       void activateUser(session.user).catch((error) => {
         console.error("Angemeldetes Konto konnte nicht initialisiert werden.", error);
       });
@@ -658,6 +710,9 @@ function initializeAuthentication() {
   supabaseClient.auth.getSession().then(({ data, error }) => {
     if (error) {
       throw error;
+    }
+    if (passwordRecoveryPending) {
+      return;
     }
     if (data.session?.user) {
       return activateUser(data.session.user);
@@ -2531,6 +2586,76 @@ elements.loginForm.addEventListener("submit", async (event) => {
     setAuthStatus(`Anmeldung fehlgeschlagen: ${error.message}`);
   } finally {
     elements.loginSubmit.disabled = false;
+  }
+});
+
+elements.forgotPassword.addEventListener("click", async () => {
+  const email = elements.loginEmail.value.trim();
+  if (!supabaseClient) {
+    setAuthStatus("Die Passwortzurücksetzung ist nicht verfügbar. Prüfe die Internetverbindung und lade die Seite neu.");
+    return;
+  }
+  if (!email || !elements.loginEmail.validity.valid) {
+    setAuthStatus("Gib zuerst eine gültige E-Mail-Adresse ein.", true, false);
+    elements.loginEmail.focus();
+    return;
+  }
+
+  elements.forgotPassword.disabled = true;
+  setAuthStatus("Anfrage wird gesendet …", false);
+  try {
+    const redirectTo = new URL(window.location.pathname, window.location.origin).toString();
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) {
+      throw error;
+    }
+    setAuthStatus(
+      "Falls ein Konto zu dieser Adresse gehört, erhältst du eine E-Mail mit einem Link zum Zurücksetzen. Prüfe auch den Spam-Ordner.",
+      false,
+    );
+  } catch (error) {
+    setAuthStatus(`Reset-E-Mail konnte nicht gesendet werden: ${error.message}`);
+  } finally {
+    elements.forgotPassword.disabled = false;
+  }
+});
+
+elements.passwordRecoveryForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (elements.newPassword.value !== elements.newPasswordConfirm.value) {
+    setPasswordRecoveryStatus("Die beiden Passwörter stimmen nicht überein.");
+    return;
+  }
+  if (!supabaseClient) {
+    setPasswordRecoveryStatus("Die Passwortzurücksetzung ist nicht verfügbar. Prüfe die Internetverbindung.");
+    return;
+  }
+
+  elements.passwordRecoverySubmit.disabled = true;
+  setPasswordRecoveryStatus("Passwort wird aktualisiert …", false);
+  try {
+    const { data, error } = await supabaseClient.auth.updateUser({
+      password: elements.newPassword.value,
+    });
+    if (error) {
+      throw error;
+    }
+    if (!data.user) {
+      throw new Error("Supabase hat kein Konto für die Aktualisierung zurückgegeben.");
+    }
+
+    passwordRecoveryPending = false;
+    elements.passwordRecoveryForm.reset();
+    try {
+      await activateUser(data.user);
+      showNotice("Dein Passwort wurde erfolgreich geändert.");
+    } catch (activationError) {
+      setAuthStatus(`Passwort geändert, aber das Konto konnte nicht geladen werden: ${activationError.message}`);
+    }
+  } catch (error) {
+    setPasswordRecoveryStatus(`Passwort konnte nicht geändert werden: ${error.message}`);
+  } finally {
+    elements.passwordRecoverySubmit.disabled = false;
   }
 });
 
