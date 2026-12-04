@@ -527,7 +527,7 @@ function resetAccountEditingState() {
   clearTimeout(nutritionRolloverTimer);
 }
 
-function showSignedOutScreen(message = "", isError = true) {
+function showSignedOutScreen(message = "", isError = true, showRetry = isError && Boolean(message)) {
   resetAccountEditingState();
   state = null;
   activeUserId = null;
@@ -538,7 +538,7 @@ function showSignedOutScreen(message = "", isError = true) {
   elements.accountEmail.textContent = "Anmeldung erforderlich";
   elements.logoutButton.classList.add("is-hidden");
   elements.retrySync.classList.add("is-hidden");
-  setAuthStatus(message, isError);
+  setAuthStatus(message, isError, showRetry);
 }
 
 function isPasswordRecoveryCallback() {
@@ -547,6 +547,19 @@ function isPasswordRecoveryCallback() {
   return query.get("type") === "recovery"
     || hash.get("type") === "recovery"
     || query.has("code");
+}
+
+function passwordRecoveryCallbackError() {
+  const query = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.slice(1));
+  const errorCode = query.get("error_code") ?? hash.get("error_code");
+  if (errorCode === "otp_expired" || errorCode === "otp_invalid") {
+    return "Der Passwort-Link ist abgelaufen oder wurde bereits verwendet. Fordere einen neuen Link an und öffne die neueste E-Mail.";
+  }
+  if (query.has("error") || hash.has("error")) {
+    return "Der Passwort-Link konnte nicht bestätigt werden. Fordere einen neuen Link an.";
+  }
+  return null;
 }
 
 function updateBranding(displayName, saveProfile) {
@@ -670,9 +683,12 @@ async function activateUser(user) {
 }
 
 function initializeAuthentication() {
+  const recoveryCallbackError = passwordRecoveryCallbackError();
   passwordRecoveryPending = isPasswordRecoveryCallback();
   if (passwordRecoveryPending) {
     showPasswordRecoveryForm();
+  } else if (recoveryCallbackError) {
+    setAuthStatus(recoveryCallbackError, true, false);
   }
 
   const config = window.FITTIMO_SUPABASE_CONFIG;
@@ -697,7 +713,7 @@ function initializeAuthentication() {
     }
     if (event === "SIGNED_OUT") {
       passwordRecoveryPending = false;
-      showSignedOutScreen();
+      showSignedOutScreen(recoveryCallbackError ?? "", true, false);
       return;
     }
     if (event === "SIGNED_IN" && session?.user && !passwordRecoveryPending) {
@@ -717,9 +733,11 @@ function initializeAuthentication() {
     if (data.session?.user) {
       return activateUser(data.session.user);
     }
-    showSignedOutScreen();
+    showSignedOutScreen(recoveryCallbackError ?? "", true, false);
   }).catch((error) => {
-    showSignedOutScreen(`Anmeldestatus konnte nicht geladen werden: ${error.message}`);
+    const message = recoveryCallbackError
+      ?? `Anmeldestatus konnte nicht geladen werden: ${error.message}`;
+    showSignedOutScreen(message, true, !recoveryCallbackError);
   });
 }
 
@@ -2614,7 +2632,16 @@ elements.forgotPassword.addEventListener("click", async () => {
       false,
     );
   } catch (error) {
-    setAuthStatus(`Reset-E-Mail konnte nicht gesendet werden: ${error.message}`);
+    const errorMessage = error.message?.toLocaleLowerCase("en-US") ?? "";
+    if (error.status === 429 || errorMessage.includes("email rate limit exceeded")) {
+      setAuthStatus(
+        "Supabase hat zu viele E-Mails in kurzer Zeit erkannt. Bitte warte mindestens eine Stunde und fordere dann nur einen neuen Link an.",
+        true,
+        false,
+      );
+    } else {
+      setAuthStatus(`Reset-E-Mail konnte nicht gesendet werden: ${error.message}`);
+    }
   } finally {
     elements.forgotPassword.disabled = false;
   }
