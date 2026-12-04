@@ -1,7 +1,5 @@
 "use strict";
 
-const STORAGE_KEY = "trainingslog-v1";
-const LEGACY_OWNER_KEY = "fittimo-legacy-owner-v1";
 const BRAND_PROFILE_KEY = "fittimo-app-profile";
 const HISTORY_FILTERS_KEY = "fittimo-history-filters-v1";
 const CURRENT_VIEW_KEY = "fittimo-current-view";
@@ -279,11 +277,7 @@ function emptyState() {
   };
 }
 
-function loadState(raw = localStorage.getItem(STORAGE_KEY)) {
-  if (raw === null) {
-    return emptyState();
-  }
-
+function loadState(raw) {
   const parsed = JSON.parse(raw);
   if (!isValidState(parsed)) {
     throw new Error("Die gespeicherten Trainingsdaten haben ein unerwartetes Format.");
@@ -567,50 +561,17 @@ async function loadAccountState(user) {
     throw error;
   }
 
-  const localRaw = localStorage.getItem(STORAGE_KEY);
-  const legacyOwner = localStorage.getItem(LEGACY_OWNER_KEY);
   activeUserId = user.id;
   persistedState = null;
 
   if (rows.length > 0) {
     state = loadState(JSON.stringify(stateFromRows(rows)));
     persistedState = cloneState(state);
-
-    if (localRaw !== null && (!legacyOwner || legacyOwner === user.id)) {
-      const replaceRemote = window.confirm(
-        "In diesem Browser liegen noch ältere lokale Trainingsdaten. "
-        + "Im Konto sind bereits Cloud-Daten gespeichert. "
-        + "OK ersetzt den Cloud-Stand durch die lokalen Daten; Abbrechen behält den Cloud-Stand.",
-      );
-      if (replaceRemote) {
-        state = loadState(localRaw);
-        const snapshot = cloneState(state);
-        await persistStateSnapshot(snapshot, user.id, true);
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem(LEGACY_OWNER_KEY);
-      } else {
-        localStorage.setItem(LEGACY_OWNER_KEY, user.id);
-        showNotice("Ältere lokale Daten wurden nicht importiert und bleiben in diesem Browser erhalten.");
-      }
-    } else if (localRaw !== null) {
-      showNotice("Ältere lokale Daten eines anderen Kontos wurden nicht importiert und bleiben im Browser erhalten.");
-    }
-    return;
-  }
-
-  if (localRaw !== null && (!legacyOwner || legacyOwner === user.id)) {
-    state = loadState(localRaw);
-    await persistStateSnapshot(cloneState(state), user.id, true);
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(LEGACY_OWNER_KEY);
     return;
   }
 
   state = emptyState();
   await persistStateSnapshot(cloneState(state), user.id, true);
-  if (localRaw !== null && legacyOwner !== user.id) {
-    showNotice("Ältere lokale Daten eines anderen Kontos wurden nicht übernommen und bleiben im Browser erhalten.");
-  }
 }
 
 async function activateUser(user) {
@@ -1673,7 +1634,7 @@ function validateMachineImport(value) {
       || ids.has(machine.id)
       || typeof machine.name !== "string"
       || typeof machine.muscleGroup !== "string"
-      || machine.name.length === 0
+      || machine.name.trim().length === 0
       || machine.name.length > 60
       || machine.muscleGroup.length > 60
       || !Number.isInteger(machine.minReps)
@@ -1709,9 +1670,24 @@ function validateMachineImport(value) {
     photos[machine.photoId] = photo;
   }
   return {
-    machines: value.machines.map((machine) => ({ ...machine })),
+    machines: value.machines.map((machine) => ({ ...machine, name: machine.name.trim() })),
     photos,
   };
+}
+
+function machineNameKey(name) {
+  return name.trim().toLocaleLowerCase("de-DE");
+}
+
+function mergeMachineImports(existingMachines, importedMachines) {
+  const machinesById = new Map(existingMachines.map((machine) => [machine.id, machine]));
+  for (const machine of importedMachines) {
+    const existingByName = [...machinesById.values()]
+      .find((existing) => machineNameKey(existing.name) === machineNameKey(machine.name));
+    const id = existingByName?.id ?? machine.id;
+    machinesById.set(id, { ...machine, id });
+  }
+  return [...machinesById.values()];
 }
 
 function renderTodos() {
@@ -2345,20 +2321,18 @@ elements.machineImportFile.addEventListener("change", async () => {
     }
     const imported = validateMachineImport(JSON.parse(await file.text()));
     const existingIds = new Set(state.machines.map((machine) => machine.id));
-    const conflicts = imported.machines.filter((machine) => existingIds.has(machine.id));
+    const existingNames = new Set(state.machines.map((machine) => machineNameKey(machine.name)));
+    const conflicts = imported.machines.filter((machine) =>
+      existingIds.has(machine.id) || existingNames.has(machineNameKey(machine.name)));
     if (conflicts.length > 0 && !window.confirm(
-      `${conflicts.length} Maschine(n) existieren bereits. Sollen diese mit den importierten Angaben ersetzt werden?`,
+      `${conflicts.length} Maschine(n) mit gleicher ID oder gleichem Namen existieren bereits. Sollen sie durch die importierten Angaben ersetzt werden?`,
     )) {
       return;
     }
 
     const previousMachines = state.machines;
-    const previousPhotos = state.photos;
-    const machinesById = new Map(state.machines.map((machine) => [machine.id, machine]));
-    for (const machine of imported.machines) {
-      machinesById.set(machine.id, machine);
-    }
-    state.machines = [...machinesById.values()];
+    const previousPhotos = { ...state.photos };
+    state.machines = mergeMachineImports(state.machines, imported.machines);
     Object.assign(state.photos, imported.photos);
     cleanupUnusedPhotos();
     if (!saveState()) {
