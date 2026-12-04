@@ -1,15 +1,20 @@
 "use strict";
 
-const CACHE_NAME = "fittimo-v30";
+const CACHE_NAME = "fittimo-v35";
 const APP_FILES = [
   "./",
   "./index.html",
   "./styles.css",
+  "./supabase-config.js",
   "./app.js",
   "./manifest.webmanifest",
+  "./manifest-leon.webmanifest",
   "./icon.svg",
+  "./icon-leon.svg",
   "./icon-192.png",
   "./icon-512.png",
+  "./icon-leon-192.png",
+  "./icon-leon-512.png",
 ];
 
 self.addEventListener("install", (event) => {

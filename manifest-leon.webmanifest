@@ -1,0 +1,26 @@
+{
+  "name": "Fitleon",
+  "short_name": "Fitleon",
+  "description": "Einfaches Trainingstagebuch und Ernährungstracker.",
+  "lang": "de",
+  "id": "./?profile=leon",
+  "start_url": "./?profile=leon",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101112",
+  "theme_color": "#ed1c32",
+  "icons": [
+    {
+      "src": "./icon-leon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-leon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

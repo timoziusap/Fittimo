@@ -1099,6 +1099,94 @@ h3,
   color: var(--muted);
 }
 
+.account-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.account-actions .button {
+  min-height: 36px;
+  padding: 8px 11px;
+  font-size: 12px;
+}
+
+.offline-label {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-screen {
+  display: grid;
+  min-height: min(76vh, 700px);
+  place-items: center;
+  padding: 28px 16px;
+}
+
+.auth-card {
+  width: min(100%, 430px);
+}
+
+.auth-card h1 {
+  margin-bottom: 10px;
+  font-size: clamp(30px, 7vw, 42px);
+}
+
+.auth-description {
+  margin-bottom: 18px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.auth-form {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+
+.auth-status {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.auth-status.is-error {
+  color: var(--red);
+}
+
+.machine-transfer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -4px 0 12px;
+}
+
+@media (max-width: 560px) {
+  .app-header {
+    gap: 8px;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .account-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .offline-label {
+    flex-basis: 100%;
+    max-width: 100%;
+    justify-content: flex-end;
+    font-size: 10px;
+  }
+}
+
 .icon-button:hover {
   color: var(--ink);
   background: var(--green-soft);

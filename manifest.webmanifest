@@ -3,6 +3,7 @@
   "short_name": "Fittimo",
   "description": "Einfaches Trainingstagebuch und Ernährungstracker.",
   "lang": "de",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,8 +1,12 @@
 "use strict";
 
 const STORAGE_KEY = "trainingslog-v1";
+const LEGACY_OWNER_KEY = "fittimo-legacy-owner-v1";
+const BRAND_PROFILE_KEY = "fittimo-app-profile";
 const HISTORY_FILTERS_KEY = "fittimo-history-filters-v1";
 const CURRENT_VIEW_KEY = "fittimo-current-view";
+const MACHINE_EXPORT_FORMAT = "fittimo-machines";
+const MACHINE_EXPORT_VERSION = 1;
 const WORKOUT_CATEGORIES = ["Brust & Schulter", "Rücken & Bauch", "Arme"];
 const DAILY_MOTIVATION = [
   { text: "Du musst heute niemandem etwas beweisen. Halte einfach dein Wort an dich selbst: antreten, konzentriert bleiben und den nächsten Schritt gehen." },
@@ -28,6 +32,21 @@ const DAILY_MOTIVATION = [
 ];
 
 const elements = {
+  authScreen: document.querySelector("#auth-screen"),
+  authBrand: document.querySelector("#auth-brand"),
+  appMain: document.querySelector("#app-main"),
+  appManifest: document.querySelector("#app-manifest"),
+  appFavicon: document.querySelector("#app-favicon"),
+  brandName: document.querySelector("#brand-name"),
+  accountEmail: document.querySelector("#account-email"),
+  loginForm: document.querySelector("#login-form"),
+  loginEmail: document.querySelector("#login-email"),
+  loginPassword: document.querySelector("#login-password"),
+  loginSubmit: document.querySelector("#login-submit"),
+  authStatus: document.querySelector("#auth-status"),
+  authRetry: document.querySelector("#auth-retry"),
+  logoutButton: document.querySelector("#logout-button"),
+  retrySync: document.querySelector("#retry-sync"),
   notice: document.querySelector("#app-notice"),
   homeLink: document.querySelector("#home-link"),
   homeGreeting: document.querySelector("#home-greeting"),
@@ -69,6 +88,9 @@ const elements = {
   cancelMachineEdit: document.querySelector("#cancel-machine-edit"),
   machineList: document.querySelector("#machine-list"),
   emptyMachines: document.querySelector("#empty-machines"),
+  exportMachines: document.querySelector("#export-machines"),
+  importMachines: document.querySelector("#import-machines"),
+  machineImportFile: document.querySelector("#machine-import-file"),
   historyType: document.querySelector("#history-type"),
   historyCategory: document.querySelector("#history-category"),
   historyLimit: document.querySelector("#history-limit"),
@@ -243,20 +265,23 @@ function machineSnapshot(machine) {
   };
 }
 
-function loadState() {
-  const raw = localStorage.getItem(STORAGE_KEY);
+function emptyState() {
+  return {
+    machines: [],
+    workouts: [],
+    activeWorkoutId: null,
+    foodEntries: [],
+    nutritionDays: [],
+    goals: { calories: null, protein: null },
+    todos: [],
+    todoDays: [],
+    photos: {},
+  };
+}
+
+function loadState(raw = localStorage.getItem(STORAGE_KEY)) {
   if (raw === null) {
-    return {
-      machines: [],
-      workouts: [],
-      activeWorkoutId: null,
-      foodEntries: [],
-      nutritionDays: [],
-      goals: { calories: null, protein: null },
-      todos: [],
-      todoDays: [],
-      photos: {},
-    };
+    return emptyState();
   }
 
   const parsed = JSON.parse(raw);
@@ -321,25 +346,363 @@ function loadState() {
   return parsed;
 }
 
-let state;
-try {
-  state = loadState();
-} catch (error) {
-  showNotice(`Trainingsdaten konnten nicht geladen werden: ${error.message}`);
-  for (const control of document.querySelectorAll("button, input, select")) {
-    control.disabled = true;
+let state = null;
+let supabaseClient = null;
+let activeUserId = null;
+let activeDisplayName = "Timo";
+let persistedState = null;
+let saveQueue = Promise.resolve();
+let activationPromise = null;
+
+function cloneState(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function stateRecords(snapshot) {
+  const records = new Map([
+    ["goals", snapshot.goals],
+    ["active-workout", snapshot.activeWorkoutId],
+    ["machine-order", snapshot.machines.map((machine) => machine.id)],
+    ["workout-order", snapshot.workouts.map((workout) => workout.id)],
+    ["todo-order", snapshot.todos.map((todo) => todo.id)],
+  ]);
+  const collections = [
+    ["machine:", snapshot.machines, (item) => item.id],
+    ["workout:", snapshot.workouts, (item) => item.id],
+    ["food-entry:", snapshot.foodEntries, (item) => item.id],
+    ["nutrition-day:", snapshot.nutritionDays, (item) => item.date],
+    ["todo:", snapshot.todos, (item) => item.id],
+    ["todo-day:", snapshot.todoDays, (item) => item.date],
+  ];
+  for (const [prefix, items, getId] of collections) {
+    for (const item of items ?? []) {
+      records.set(`${prefix}${getId(item)}`, item);
+    }
   }
+  for (const [id, photo] of Object.entries(snapshot.photos ?? {})) {
+    records.set(`photo:${id}`, photo);
+  }
+  return records;
+}
+
+function stateFromRows(rows) {
+  const result = emptyState();
+  result.photos = Object.create(null);
+  const orders = {};
+  for (const row of rows) {
+    if (row.key === "goals") {
+      result.goals = row.value;
+    } else if (row.key === "active-workout") {
+      result.activeWorkoutId = row.value;
+    } else if (row.key === "machine-order") {
+      orders.machines = row.value;
+    } else if (row.key === "workout-order") {
+      orders.workouts = row.value;
+    } else if (row.key === "todo-order") {
+      orders.todos = row.value;
+    } else if (row.key.startsWith("machine:")) {
+      result.machines.push(row.value);
+    } else if (row.key.startsWith("workout:")) {
+      result.workouts.push(row.value);
+    } else if (row.key.startsWith("food-entry:")) {
+      result.foodEntries.push(row.value);
+    } else if (row.key.startsWith("nutrition-day:")) {
+      result.nutritionDays.push(row.value);
+    } else if (row.key.startsWith("todo:")) {
+      result.todos.push(row.value);
+    } else if (row.key.startsWith("todo-day:")) {
+      result.todoDays.push(row.value);
+    } else if (row.key.startsWith("photo:")) {
+      result.photos[row.key.slice("photo:".length)] = row.value;
+    } else {
+      throw new Error(`Unbekannter Datensatz „${row.key}“. Bitte aktualisiere die App.`);
+    }
+  }
+  for (const [collection, order] of Object.entries(orders)) {
+    if (!Array.isArray(order) || order.some((id) => typeof id !== "string")) {
+      throw new Error(`Die Reihenfolge der ${collection} ist ungültig.`);
+    }
+    const positions = new Map(order.map((id, index) => [id, index]));
+    result[collection].sort((a, b) =>
+      (positions.get(a.id) ?? Number.MAX_SAFE_INTEGER)
+      - (positions.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+  }
+  return result;
+}
+
+async function persistStateSnapshot(snapshot, userId, force = false) {
+  if (!supabaseClient || activeUserId !== userId) {
+    throw new Error("Die Anmeldung hat sich geändert. Bitte lade die App neu.");
+  }
+  const nextRecords = stateRecords(snapshot);
+  const previousRecords = persistedState ? stateRecords(persistedState) : new Map();
+  const changedRows = [...nextRecords]
+    .filter(([key, value]) => force
+      || !previousRecords.has(key)
+      || JSON.stringify(value) !== JSON.stringify(previousRecords.get(key)))
+    .map(([key, value]) => ({ key, value }));
+  const deletedKeys = [...previousRecords.keys()].filter((key) => !nextRecords.has(key));
+  if (changedRows.length === 0 && deletedKeys.length === 0) {
+    return;
+  }
+
+  const { error } = await supabaseClient.rpc("save_fittimo_state", {
+    p_rows: changedRows,
+    p_delete_keys: deletedKeys,
+  });
+  if (error) {
+    throw error;
+  }
+
+  persistedState = cloneState(snapshot);
 }
 
 function saveState() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    hideNotice();
-    return true;
-  } catch (error) {
-    showNotice(`Änderung konnte nicht gespeichert werden: ${error.message}`);
+  if (!state || !activeUserId || !supabaseClient) {
+    showNotice("Du bist nicht angemeldet. Änderungen konnten nicht gespeichert werden.");
     return false;
   }
+
+  const snapshot = cloneState(state);
+  const userId = activeUserId;
+  saveQueue = saveQueue.then(async () => {
+    try {
+      await persistStateSnapshot(snapshot, userId);
+      if (activeUserId === userId && JSON.stringify(state) === JSON.stringify(snapshot)) {
+        hideNotice();
+        elements.retrySync.classList.add("is-hidden");
+      }
+    } catch (error) {
+      showNotice(`Änderung konnte nicht synchronisiert werden: ${error.message}`);
+      elements.retrySync.classList.remove("is-hidden");
+    }
+  });
+  return true;
+}
+
+function setAuthStatus(message, isError = true) {
+  elements.authStatus.textContent = message;
+  elements.authStatus.classList.toggle("is-error", isError);
+  elements.authRetry.classList.toggle("is-hidden", !message);
+}
+
+function resetAccountEditingState() {
+  editingMachineId = null;
+  machinePhotoTouched = false;
+  pendingMachinePhoto = null;
+  editingFoodId = null;
+  selectedNutritionDate = todayString();
+  historyNutritionEditDate = null;
+  historyEditingWorkoutId = null;
+  historyEditingDate = null;
+  historyEditingNewWorkout = false;
+  clearTimeout(nutritionRolloverTimer);
+}
+
+function showSignedOutScreen(message = "") {
+  resetAccountEditingState();
+  state = null;
+  activeUserId = null;
+  persistedState = null;
+  elements.appMain.classList.add("is-hidden");
+  elements.authScreen.classList.remove("is-hidden");
+  elements.accountEmail.textContent = "Anmeldung erforderlich";
+  elements.logoutButton.classList.add("is-hidden");
+  elements.retrySync.classList.add("is-hidden");
+  setAuthStatus(message);
+}
+
+function updateBranding(displayName, saveProfile) {
+  const isLeon = displayName.toLocaleLowerCase("de-DE") === "leon";
+  const profile = isLeon ? "leon" : "timo";
+  const appName = isLeon ? "Fitleon" : "Fittimo";
+  activeDisplayName = displayName;
+  document.title = appName;
+  elements.brandName.textContent = displayName;
+  elements.authBrand.textContent = appName.toLocaleUpperCase("de-DE");
+  elements.homeLink.setAttribute("aria-label", `${appName} Startseite`);
+  elements.appManifest.href = isLeon ? "./manifest-leon.webmanifest" : "./manifest.webmanifest";
+  elements.appFavicon.href = isLeon ? "./icon-leon.svg" : "./icon.svg";
+
+  if (saveProfile) {
+    try {
+      localStorage.setItem(BRAND_PROFILE_KEY, profile);
+    } catch (error) {
+      showNotice(`App-Profil konnte nicht gespeichert werden: ${error.message}`);
+    }
+  }
+}
+
+function displayNameForUser(user) {
+  const metadataName = user.user_metadata?.display_name;
+  const emailName = user.email?.split("@")[0];
+  const name = typeof metadataName === "string" && metadataName.trim()
+    ? metadataName.trim()
+    : emailName || "Timo";
+  if (name.toLocaleLowerCase("de-DE") === "leon") {
+    return "Leon";
+  }
+  if (name.toLocaleLowerCase("de-DE") === "timo") {
+    return "Timo";
+  }
+  return name;
+}
+
+function restoreBranding() {
+  try {
+    updateBranding(localStorage.getItem(BRAND_PROFILE_KEY) === "leon" ? "Leon" : "Timo", false);
+  } catch (error) {
+    console.error("Gespeichertes App-Profil konnte nicht geladen werden.", error);
+  }
+}
+
+async function loadAccountState(user) {
+  const { data: rows, error } = await supabaseClient
+    .from("user_state")
+    .select("key,value")
+    .eq("user_id", user.id);
+  if (error) {
+    throw error;
+  }
+
+  const localRaw = localStorage.getItem(STORAGE_KEY);
+  const legacyOwner = localStorage.getItem(LEGACY_OWNER_KEY);
+  activeUserId = user.id;
+  persistedState = null;
+
+  if (rows.length > 0) {
+    state = loadState(JSON.stringify(stateFromRows(rows)));
+    persistedState = cloneState(state);
+
+    if (localRaw !== null && (!legacyOwner || legacyOwner === user.id)) {
+      const replaceRemote = window.confirm(
+        "In diesem Browser liegen noch ältere lokale Trainingsdaten. "
+        + "Im Konto sind bereits Cloud-Daten gespeichert. "
+        + "OK ersetzt den Cloud-Stand durch die lokalen Daten; Abbrechen behält den Cloud-Stand.",
+      );
+      if (replaceRemote) {
+        state = loadState(localRaw);
+        const snapshot = cloneState(state);
+        await persistStateSnapshot(snapshot, user.id, true);
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(LEGACY_OWNER_KEY);
+      } else {
+        localStorage.setItem(LEGACY_OWNER_KEY, user.id);
+        showNotice("Ältere lokale Daten wurden nicht importiert und bleiben in diesem Browser erhalten.");
+      }
+    } else if (localRaw !== null) {
+      showNotice("Ältere lokale Daten eines anderen Kontos wurden nicht importiert und bleiben im Browser erhalten.");
+    }
+    return;
+  }
+
+  if (localRaw !== null && (!legacyOwner || legacyOwner === user.id)) {
+    state = loadState(localRaw);
+    await persistStateSnapshot(cloneState(state), user.id, true);
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(LEGACY_OWNER_KEY);
+    return;
+  }
+
+  state = emptyState();
+  await persistStateSnapshot(cloneState(state), user.id, true);
+  if (localRaw !== null && legacyOwner !== user.id) {
+    showNotice("Ältere lokale Daten eines anderen Kontos wurden nicht übernommen und bleiben im Browser erhalten.");
+  }
+}
+
+async function activateUser(user) {
+  if (activeUserId === user.id && state) {
+    return;
+  }
+  if (activationPromise) {
+    return activationPromise;
+  }
+
+  activationPromise = (async () => {
+    setAuthStatus("Daten werden geladen …", false);
+    elements.loginSubmit.disabled = true;
+    await loadAccountState(user);
+    updateBranding(displayNameForUser(user), true);
+    if (state.activeWorkoutId && !state.workouts.some((workout) => workout.id === state.activeWorkoutId)) {
+      state.activeWorkoutId = null;
+      saveState();
+    }
+    resetAccountEditingState();
+    elements.authScreen.classList.add("is-hidden");
+    elements.appMain.classList.remove("is-hidden");
+    elements.accountEmail.textContent = activeDisplayName;
+    elements.logoutButton.classList.remove("is-hidden");
+    elements.loginSubmit.disabled = false;
+
+    const historyFilterError = restoreHistoryFilters();
+    ensureCurrentNutritionDay();
+    if (state.todos.length) {
+      const existingTodoDay = todoDayFor(todayString());
+      const previousCount = existingTodoDay?.items.length ?? 0;
+      const todayTodos = ensureTodoDay(todayString());
+      if (!existingTodoDay || todayTodos.items.length !== previousCount) {
+        saveState();
+      }
+    }
+    if (nutritionDayFor(todayString())) {
+      saveState();
+    }
+    render();
+    if (historyFilterError) {
+      showNotice(historyFilterError);
+    }
+    showView(currentView);
+    scheduleNutritionDayRollover();
+    setAuthStatus("");
+  })().catch((error) => {
+    showSignedOutScreen(`Konto konnte nicht geladen werden: ${error.message}`);
+    throw error;
+  }).finally(() => {
+    activationPromise = null;
+    elements.loginSubmit.disabled = false;
+  });
+  return activationPromise;
+}
+
+function initializeAuthentication() {
+  const config = window.FITTIMO_SUPABASE_CONFIG;
+  if (!window.supabase?.createClient || !config?.url || !config?.publishableKey) {
+    setAuthStatus("Die Anmeldung benötigt eine Internetverbindung und eine gültige Supabase-Konfiguration.");
+    return;
+  }
+
+  supabaseClient = window.supabase.createClient(config.url, config.publishableKey, {
+    auth: {
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: true,
+    },
+  });
+
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      showSignedOutScreen();
+      return;
+    }
+    if (event === "SIGNED_IN" && session?.user) {
+      void activateUser(session.user).catch((error) => {
+        console.error("Angemeldetes Konto konnte nicht initialisiert werden.", error);
+      });
+    }
+  });
+
+  supabaseClient.auth.getSession().then(({ data, error }) => {
+    if (error) {
+      throw error;
+    }
+    if (data.session?.user) {
+      return activateUser(data.session.user);
+    }
+    showSignedOutScreen();
+  }).catch((error) => {
+    showSignedOutScreen(`Anmeldestatus konnte nicht geladen werden: ${error.message}`);
+  });
 }
 
 function activeWorkout() {
@@ -396,7 +759,7 @@ function renderHome() {
   const weekday = new Intl.DateTimeFormat("de-DE", { weekday: "long" })
     .format(new Date(`${date}T12:00:00`));
   const motivation = DAILY_MOTIVATION[dayIndex % DAILY_MOTIVATION.length];
-  elements.homeGreeting.textContent = "Guten Tag, Timo";
+  elements.homeGreeting.textContent = `Guten Tag, ${activeDisplayName}`;
   elements.homeDate.textContent = `${weekday}, ${formatDate(date)}`;
   elements.dailyMotivation.textContent = motivation.text;
   elements.motivationAttribution.textContent = motivation.author ? `— ${motivation.author}` : "";
@@ -1277,6 +1640,78 @@ function renderMachines() {
   elements.emptyMachines.classList.toggle("is-hidden", state.machines.length > 0);
 }
 
+function machineExportData() {
+  const machines = state.machines.map((machine) => ({ ...machine }));
+  const photos = {};
+  for (const machine of machines) {
+    if (machine.photoId && state.photos[machine.photoId]) {
+      photos[machine.photoId] = state.photos[machine.photoId];
+    }
+  }
+  return {
+    format: MACHINE_EXPORT_FORMAT,
+    version: MACHINE_EXPORT_VERSION,
+    machines,
+    photos,
+  };
+}
+
+function validateMachineImport(value) {
+  if (!value || typeof value !== "object"
+    || value.format !== MACHINE_EXPORT_FORMAT
+    || value.version !== MACHINE_EXPORT_VERSION
+    || !Array.isArray(value.machines)
+    || !value.photos || typeof value.photos !== "object" || Array.isArray(value.photos)) {
+    throw new Error("Die Datei ist kein unterstützter Fittimo-Maschinenexport.");
+  }
+
+  const ids = new Set();
+  for (const machine of value.machines) {
+    if (!machine || typeof machine.id !== "string" || !/^[A-Za-z0-9._-]{1,100}$/.test(machine.id)
+      || ids.has(machine.id)
+      || typeof machine.name !== "string"
+      || typeof machine.muscleGroup !== "string"
+      || machine.name.length === 0
+      || machine.name.length > 60
+      || machine.muscleGroup.length > 60
+      || !Number.isInteger(machine.minReps)
+      || !Number.isInteger(machine.maxReps)
+      || machine.minReps < 1
+      || machine.minReps > 100
+      || machine.maxReps < machine.minReps
+      || machine.maxReps > 100
+      || !Number.isFinite(machine.increment)
+      || machine.increment <= 0
+      || machine.increment > 500
+      || (machine.photoId !== null
+        && (typeof machine.photoId !== "string" || !/^[A-Za-z0-9._-]{1,100}$/.test(machine.photoId)))) {
+      throw new Error("Die Maschinenliste enthält ungültige oder doppelte Einträge.");
+    }
+    ids.add(machine.id);
+  }
+
+  const photos = {};
+  for (const machine of value.machines) {
+    if (machine.photoId === null) {
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(value.photos, machine.photoId)) {
+      throw new Error(`Das Bild für „${machine.name}“ fehlt in der Datei.`);
+    }
+    const photo = value.photos[machine.photoId];
+    if (typeof photo !== "string"
+      || photo.length > 120_000
+      || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo)) {
+      throw new Error(`Das Bild für „${machine.name}“ ist ungültig oder zu groß.`);
+    }
+    photos[machine.photoId] = photo;
+  }
+  return {
+    machines: value.machines.map((machine) => ({ ...machine })),
+    photos,
+  };
+}
+
 function renderTodos() {
   elements.todoAdminList.replaceChildren();
   for (const todo of state.todos) {
@@ -1878,6 +2313,66 @@ elements.removeMachinePhoto.addEventListener("click", () => {
 
 elements.cancelMachineEdit.addEventListener("click", resetMachineForm);
 
+elements.exportMachines.addEventListener("click", () => {
+  if (!state || state.machines.length === 0) {
+    showNotice("Es gibt noch keine Maschinen zum Exportieren.");
+    return;
+  }
+  const file = new Blob([JSON.stringify(machineExportData(), null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `fittimo-maschinen-${todayString()}.json`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  hideNotice();
+});
+
+elements.importMachines.addEventListener("click", () => elements.machineImportFile.click());
+
+elements.machineImportFile.addEventListener("change", async () => {
+  const file = elements.machineImportFile.files[0];
+  if (!file) {
+    return;
+  }
+  try {
+    if (file.size > 10_000_000) {
+      throw new Error("Die Datei ist größer als 10 MB.");
+    }
+    const imported = validateMachineImport(JSON.parse(await file.text()));
+    const existingIds = new Set(state.machines.map((machine) => machine.id));
+    const conflicts = imported.machines.filter((machine) => existingIds.has(machine.id));
+    if (conflicts.length > 0 && !window.confirm(
+      `${conflicts.length} Maschine(n) existieren bereits. Sollen diese mit den importierten Angaben ersetzt werden?`,
+    )) {
+      return;
+    }
+
+    const previousMachines = state.machines;
+    const previousPhotos = state.photos;
+    const machinesById = new Map(state.machines.map((machine) => [machine.id, machine]));
+    for (const machine of imported.machines) {
+      machinesById.set(machine.id, machine);
+    }
+    state.machines = [...machinesById.values()];
+    Object.assign(state.photos, imported.photos);
+    cleanupUnusedPhotos();
+    if (!saveState()) {
+      state.machines = previousMachines;
+      state.photos = previousPhotos;
+      return;
+    }
+    render();
+    showNotice(`${imported.machines.length} Maschine(n) importiert. Die Synchronisierung läuft.`);
+  } catch (error) {
+    showNotice(`Maschinenliste konnte nicht importiert werden: ${error.message}`);
+  } finally {
+    elements.machineImportFile.value = "";
+  }
+});
+
 elements.machineForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const formData = new FormData(elements.machineForm);
@@ -2036,31 +2531,91 @@ elements.foodForm.addEventListener("submit", (event) => {
 
 elements.cancelFoodEdit.addEventListener("click", cancelFoodEdit);
 
-if (state && state.activeWorkoutId && !state.workouts.some((workout) => workout.id === state.activeWorkoutId)) {
-  state.activeWorkoutId = null;
-}
-
-if (state) {
-  const historyFilterError = restoreHistoryFilters();
-  ensureCurrentNutritionDay();
-  if (state.todos.length) {
-    const existingTodoDay = todoDayFor(todayString());
-    const previousCount = existingTodoDay?.items.length ?? 0;
-    const todayTodos = ensureTodoDay(todayString());
-    if (!existingTodoDay || todayTodos.items.length !== previousCount) {
-      saveState();
+elements.loginForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!supabaseClient) {
+    setAuthStatus("Die Anmeldung ist nicht verfügbar. Prüfe die Internetverbindung und lade die Seite neu.");
+    return;
+  }
+  elements.loginSubmit.disabled = true;
+  setAuthStatus("Anmeldung läuft …", false);
+  try {
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email: elements.loginEmail.value.trim(),
+      password: elements.loginPassword.value,
+    });
+    if (error) {
+      throw error;
     }
+    elements.loginPassword.value = "";
+    if (data.user) {
+      await activateUser(data.user);
+    }
+  } catch (error) {
+    setAuthStatus(`Anmeldung fehlgeschlagen: ${error.message}`);
+  } finally {
+    elements.loginSubmit.disabled = false;
   }
-  if (nutritionDayFor(todayString())) {
-    saveState();
+});
+
+elements.authRetry.addEventListener("click", async () => {
+  if (!supabaseClient) {
+    initializeAuthentication();
+    return;
   }
-  render();
-  if (historyFilterError) {
-    showNotice(historyFilterError);
+  elements.authRetry.disabled = true;
+  try {
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) {
+      throw error;
+    }
+    if (data.session?.user) {
+      await activateUser(data.session.user);
+    } else {
+      setAuthStatus("Bitte melde dich mit deinem Konto an.");
+    }
+  } catch (error) {
+    setAuthStatus(`Erneuter Versuch fehlgeschlagen: ${error.message}`);
+  } finally {
+    elements.authRetry.disabled = false;
   }
-  scheduleNutritionDayRollover();
-}
-showView(currentView);
+});
+
+elements.retrySync.addEventListener("click", () => {
+  elements.retrySync.disabled = true;
+  saveState();
+  void saveQueue.finally(() => {
+    elements.retrySync.disabled = false;
+  });
+});
+
+elements.logoutButton.addEventListener("click", async () => {
+  elements.logoutButton.disabled = true;
+  await saveQueue;
+  const hasUnsavedChanges = state
+    && persistedState
+    && JSON.stringify(state) !== JSON.stringify(persistedState);
+  if (hasUnsavedChanges && !window.confirm(
+    "Einige Änderungen sind noch nicht in der Cloud gespeichert. Trotzdem abmelden?",
+  )) {
+    elements.logoutButton.disabled = false;
+    return;
+  }
+  try {
+    const { error } = await supabaseClient.auth.signOut();
+    if (error) {
+      throw error;
+    }
+    showSignedOutScreen();
+  } catch (error) {
+    showNotice(`Abmeldung fehlgeschlagen: ${error.message}`);
+  } finally {
+    elements.logoutButton.disabled = false;
+  }
+});
+
+restoreBranding();
+initializeAuthentication();
 
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) {
@@ -2073,9 +2628,13 @@ window.addEventListener("pagehide", (event) => {
   }
 });
 
-window.addEventListener("focus", syncCurrentNutritionDay);
+window.addEventListener("focus", () => {
+  if (state) {
+    syncCurrentNutritionDay();
+  }
+});
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") {
+  if (document.visibilityState === "visible" && state) {
     syncCurrentNutritionDay();
     scheduleNutritionDayRollover();
   } else {
