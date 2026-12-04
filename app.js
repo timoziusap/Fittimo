@@ -361,11 +361,13 @@ function cloneState(value) {
 function stateRecords(snapshot) {
   const records = new Map([
     ["goals", snapshot.goals],
-    ["active-workout", snapshot.activeWorkoutId],
     ["machine-order", snapshot.machines.map((machine) => machine.id)],
     ["workout-order", snapshot.workouts.map((workout) => workout.id)],
     ["todo-order", snapshot.todos.map((todo) => todo.id)],
   ]);
+  if (snapshot.activeWorkoutId !== null) {
+    records.set("active-workout", snapshot.activeWorkoutId);
+  }
   const collections = [
     ["machine:", snapshot.machines, (item) => item.id],
     ["workout:", snapshot.workouts, (item) => item.id],
