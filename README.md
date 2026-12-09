@@ -5,10 +5,11 @@ Fittimo ist ein privates, installierbares Trainings- und Ernährungstagebuch fü
 ## Funktionsumfang
 
 - Trainings mit Übungen, Sätzen, Wiederholungen und Gewichten dokumentieren
+- Eigene Trainingstage aus Muskelgruppen zusammenstellen und Trainings als Aufwärmtraining markieren
 - Trainingsverlauf und persönliche Fortschritte ansehen
 - Ernährung mit Kalorien- und Proteinwerten sowie individuellen Tageszielen erfassen
 - Ein vergessenes Passwort über einen persönlichen E-Mail-Link zurücksetzen
-- Persönliche To-do-Listen und Maschinenprofile verwalten
+- Persönliche To-do-Listen und Maschinenprofile mit Muskelgruppe und optionalen Sitzeinstellungen verwalten
 - Maschinenlisten einschließlich optionaler Bilder zwischen den beiden Konten als Datei austauschen
 - Oberfläche und App-Branding passend zum jeweiligen Konto anzeigen
 

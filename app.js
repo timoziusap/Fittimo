@@ -5,7 +5,12 @@ const HISTORY_FILTERS_KEY = "fittimo-history-filters-v1";
 const CURRENT_VIEW_KEY = "fittimo-current-view";
 const MACHINE_EXPORT_FORMAT = "fittimo-machines";
 const MACHINE_EXPORT_VERSION = 1;
-const WORKOUT_CATEGORIES = ["Brust & Schulter", "Rücken & Bauch", "Arme"];
+const MUSCLE_GROUPS = ["Brachiales", "Bizeps", "Trizeps", "Brust", "Bauch", "Schulter", "Rücken", "Beine"];
+const DEFAULT_WORKOUT_SPLITS = [
+  { id: "split-chest-shoulders", name: "Brust & Schulter", muscleGroups: ["Brust", "Schulter"] },
+  { id: "split-back-abs", name: "Rücken & Bauch", muscleGroups: ["Rücken", "Bauch"] },
+  { id: "split-arms", name: "Arme", muscleGroups: ["Brachiales", "Bizeps", "Trizeps"] },
+];
 const DAILY_MOTIVATION = [
   { text: "Du musst heute niemandem etwas beweisen. Halte einfach dein Wort an dich selbst: antreten, konzentriert bleiben und den nächsten Schritt gehen." },
   { text: "Fortschritt fühlt sich selten spektakulär an. Meist ist er die Entscheidung, heute wieder anzufangen, obwohl niemand zusieht." },
@@ -73,9 +78,11 @@ const elements = {
   workoutDateLabel: document.querySelector("#workout-date-label"),
   workoutCategoryTitle: document.querySelector("#workout-category-title"),
   workoutCategoryPicker: document.querySelector("#workout-category-picker"),
+  workoutWarmup: document.querySelector("#workout-warmup"),
   workoutMachineStep: document.querySelector("#workout-machine-step"),
   machineChoices: document.querySelector("#machine-choices"),
   emptyMachineChoices: document.querySelector("#empty-machine-choices"),
+  toggleAllMachines: document.querySelector("#toggle-all-machines"),
   finishWorkout: document.querySelector("#finish-workout"),
   workoutExercises: document.querySelector("#workout-exercises"),
   nutritionDay: document.querySelector("#nutrition-day"),
@@ -132,6 +139,13 @@ const elements = {
   closeHistoryDetail: document.querySelector("#close-history-detail"),
   historyWorkoutDateField: document.querySelector("#history-workout-date-field"),
   historyWorkoutDate: document.querySelector("#history-workout-date"),
+  workoutSplitForm: document.querySelector("#workout-split-form"),
+  workoutSplitFormTitle: document.querySelector("#workout-split-form-title"),
+  workoutSplitName: document.querySelector("#workout-split-name"),
+  workoutSplitMuscleGroups: [...document.querySelectorAll("#workout-split-muscle-groups input")],
+  workoutSplitSubmit: document.querySelector("#workout-split-submit"),
+  cancelWorkoutSplitEdit: document.querySelector("#cancel-workout-split-edit"),
+  workoutSplitList: document.querySelector("#workout-split-list"),
 };
 
 function showNotice(message) {
@@ -187,6 +201,27 @@ function isOptionalNumber(value) {
   return value === null || Number.isFinite(value);
 }
 
+function renderHistoryCategoryOptions() {
+  const selectedCategory = elements.historyCategory.value;
+  const options = [new Option("Alle Muskelgruppen", "all")];
+  const values = new Set(["all"]);
+  for (const split of state.workoutSplits) {
+    if (!values.has(split.id)) {
+      options.push(new Option(split.name, split.id));
+      values.add(split.id);
+    }
+  }
+  for (const workout of state.workouts) {
+    if (!workout.category || values.has(workout.category)) {
+      continue;
+    }
+    options.push(new Option(workoutSplitName(workout), workout.category));
+    values.add(workout.category);
+  }
+  elements.historyCategory.replaceChildren(...options);
+  elements.historyCategory.value = values.has(selectedCategory) ? selectedCategory : "all";
+}
+
 function isValidState(value) {
   return value !== null
     && typeof value === "object"
@@ -196,6 +231,8 @@ function isValidState(value) {
       typeof machine.id === "string"
       && typeof machine.name === "string"
       && (machine.muscleGroup === undefined || typeof machine.muscleGroup === "string")
+      && (machine.seatHeight === undefined || typeof machine.seatHeight === "string")
+      && (machine.seatAdjustment === undefined || typeof machine.seatAdjustment === "string")
       && (machine.photoId === undefined || machine.photoId === null || typeof machine.photoId === "string")
       && Number.isFinite(machine.minReps)
       && Number.isFinite(machine.maxReps)
@@ -203,13 +240,20 @@ function isValidState(value) {
     && value.workouts.every((workout) =>
       typeof workout.id === "string"
       && typeof workout.date === "string"
-      && (workout.category === undefined || WORKOUT_CATEGORIES.includes(workout.category))
+      && (workout.category === undefined || typeof workout.category === "string")
+      && (workout.splitName === undefined || typeof workout.splitName === "string")
+      && (workout.warmup === undefined || typeof workout.warmup === "boolean")
+      && (workout.muscleGroups === undefined || (
+        Array.isArray(workout.muscleGroups)
+        && workout.muscleGroups.every((group) => typeof group === "string")))
       && Array.isArray(workout.exercises)
       && workout.exercises.every((exercise) =>
         typeof exercise.machineId === "string"
         && (exercise.machineSnapshot === undefined || (
           typeof exercise.machineSnapshot.name === "string"
           && typeof exercise.machineSnapshot.muscleGroup === "string"
+          && (exercise.machineSnapshot.seatHeight === undefined || typeof exercise.machineSnapshot.seatHeight === "string")
+          && (exercise.machineSnapshot.seatAdjustment === undefined || typeof exercise.machineSnapshot.seatAdjustment === "string")
           && (exercise.machineSnapshot.photoId === null || typeof exercise.machineSnapshot.photoId === "string")
           && Number.isFinite(exercise.machineSnapshot.minReps)
           && Number.isFinite(exercise.machineSnapshot.maxReps)
@@ -246,6 +290,13 @@ function isValidState(value) {
       && value.todos.every((todo) =>
         typeof todo.id === "string"
         && typeof todo.title === "string")))
+    && (value.workoutSplits === undefined || (
+      Array.isArray(value.workoutSplits)
+      && value.workoutSplits.every((split) =>
+        typeof split.id === "string"
+        && typeof split.name === "string"
+        && Array.isArray(split.muscleGroups)
+        && split.muscleGroups.every((group) => MUSCLE_GROUPS.includes(group)))))
     && (value.todoDays === undefined || (
       Array.isArray(value.todoDays)
       && value.todoDays.every((day) =>
@@ -264,6 +315,8 @@ function machineSnapshot(machine) {
   return {
     name: machine.name,
     muscleGroup: machine.muscleGroup ?? "",
+    seatHeight: machine.seatHeight ?? "",
+    seatAdjustment: machine.seatAdjustment ?? "",
     minReps: machine.minReps,
     maxReps: machine.maxReps,
     increment: machine.increment,
@@ -275,6 +328,10 @@ function emptyState() {
   return {
     machines: [],
     workouts: [],
+    workoutSplits: DEFAULT_WORKOUT_SPLITS.map((split) => ({
+      ...split,
+      muscleGroups: [...split.muscleGroups],
+    })),
     activeWorkoutId: null,
     foodEntries: [],
     nutritionDays: [],
@@ -311,6 +368,10 @@ function loadState(raw) {
     });
   }
   parsed.nutritionDays ??= [];
+  parsed.workoutSplits ??= DEFAULT_WORKOUT_SPLITS.map((split) => ({
+    ...split,
+    muscleGroups: [...split.muscleGroups],
+  }));
   parsed.todos ??= [];
   parsed.todoDays ??= [];
   for (const day of parsed.nutritionDays) {
@@ -321,15 +382,21 @@ function loadState(raw) {
   parsed.goals.protein ??= null;
   for (const machine of parsed.machines) {
     machine.muscleGroup ??= "";
+    machine.seatHeight ??= "";
+    machine.seatAdjustment ??= "";
     machine.photoId ??= null;
   }
   for (const workout of parsed.workouts) {
+    workout.warmup ??= false;
     for (const exercise of workout.exercises) {
       if (!exercise.machineSnapshot) {
         const machine = parsed.machines.find((item) => item.id === exercise.machineId);
         if (machine) {
           exercise.machineSnapshot = machineSnapshot(machine);
         }
+      } else {
+        exercise.machineSnapshot.seatHeight ??= "";
+        exercise.machineSnapshot.seatAdjustment ??= "";
       }
     }
   }
@@ -356,6 +423,8 @@ let persistedState = null;
 let saveQueue = Promise.resolve();
 let activationPromise = null;
 let passwordRecoveryPending = false;
+let showAllWorkoutMachines = false;
+let editingWorkoutSplitId = null;
 
 function cloneState(value) {
   return JSON.parse(JSON.stringify(value));
@@ -367,6 +436,7 @@ function stateRecords(snapshot) {
     ["machine-order", snapshot.machines.map((machine) => machine.id)],
     ["workout-order", snapshot.workouts.map((workout) => workout.id)],
     ["todo-order", snapshot.todos.map((todo) => todo.id)],
+    ["workout-splits", snapshot.workoutSplits],
   ]);
   if (snapshot.activeWorkoutId !== null) {
     records.set("active-workout", snapshot.activeWorkoutId);
@@ -397,6 +467,8 @@ function stateFromRows(rows) {
   for (const row of rows) {
     if (row.key === "goals") {
       result.goals = row.value;
+    } else if (row.key === "workout-splits") {
+      result.workoutSplits = row.value;
     } else if (row.key === "active-workout") {
       result.activeWorkoutId = row.value;
     } else if (row.key === "machine-order") {
@@ -516,6 +588,7 @@ function showLoginForm() {
 
 function resetAccountEditingState() {
   editingMachineId = null;
+  editingWorkoutSplitId = null;
   machinePhotoTouched = false;
   pendingMachinePhoto = null;
   editingFoodId = null;
@@ -645,6 +718,7 @@ async function activateUser(user) {
       state.activeWorkoutId = null;
       saveState();
     }
+    renderHistoryCategoryOptions();
     resetAccountEditingState();
     elements.authScreen.classList.add("is-hidden");
     elements.appMain.classList.remove("is-hidden");
@@ -901,7 +975,7 @@ function latestWorkoutForMachine(machineId, currentWorkout) {
 }
 
 function trainingNumber(workout) {
-  if (!WORKOUT_CATEGORIES.includes(workout.category)) {
+  if (!workout.category) {
     return 0;
   }
   const categoryWorkouts = state.workouts
@@ -938,6 +1012,33 @@ function photoFor(photoId) {
   return photoId ? state.photos[photoId] ?? "" : "";
 }
 
+function workoutSplitFor(category) {
+  return state.workoutSplits.find((split) => split.id === category || split.name === category) ?? null;
+}
+
+function workoutMuscleGroups(workout) {
+  if (Array.isArray(workout.muscleGroups)) {
+    return workout.muscleGroups;
+  }
+  const split = workoutSplitFor(workout.category);
+  if (split) {
+    return split.muscleGroups;
+  }
+  const legacyGroups = {
+    "Brust & Schulter": ["Brust", "Schulter"],
+    "Rücken & Bauch": ["Rücken", "Bauch"],
+    Arme: ["Brachiales", "Bizeps", "Trizeps"],
+  };
+  return legacyGroups[workout.category] ?? [];
+}
+
+function workoutSplitName(workout) {
+  return workoutSplitFor(workout.category)?.name
+    ?? workout.splitName
+    ?? workout.category
+    ?? "Training";
+}
+
 function createMachinePhoto(dataUrl) {
   const photoId = makeId();
   state.photos[photoId] = dataUrl;
@@ -966,7 +1067,20 @@ function cleanupUnusedPhotos() {
 }
 
 function renderMachineChoices(workout) {
-  for (const machine of state.machines) {
+  const muscleGroups = workoutMuscleGroups(workout);
+  const relevantMachines = state.machines.filter((machine) =>
+    muscleGroups.length === 0 || muscleGroups.includes(machine.muscleGroup));
+  const machinesToShow = showAllWorkoutMachines ? state.machines : relevantMachines;
+  elements.toggleAllMachines.classList.toggle("is-hidden", relevantMachines.length === state.machines.length);
+  elements.toggleAllMachines.textContent = showAllWorkoutMachines
+    ? "Nur passende Maschinen anzeigen"
+    : "Alle Maschinen anzeigen";
+  elements.emptyMachineChoices.textContent = state.machines.length === 0
+    ? "Füge zuerst im Tab „Admin“ ein Gerät hinzu."
+    : "Keine passenden Maschinen. Zeige alle Maschinen an oder passe deinen Split an.";
+  elements.emptyMachineChoices.classList.toggle("is-hidden", machinesToShow.length > 0);
+
+  for (const machine of machinesToShow) {
     const alreadyAdded = workout.exercises.some((exercise) => exercise.machineId === machine.id);
     const choice = document.createElement("button");
     choice.className = "machine-choice";
@@ -1013,22 +1127,42 @@ function renderWorkout() {
 
   if (!workout) {
     elements.emptyMachineChoices.classList.add("is-hidden");
+    elements.toggleAllMachines.classList.add("is-hidden");
+    elements.workoutWarmup.checked = false;
+    elements.workoutWarmup.disabled = true;
     return;
   }
 
+  elements.workoutWarmup.disabled = false;
+  elements.workoutWarmup.checked = Boolean(workout.warmup);
   elements.workoutDateLabel.textContent = formatWorkoutDate(workout.date);
   elements.historyWorkoutDateField.classList.toggle("is-hidden", !isEditingHistoryWorkout);
   elements.historyWorkoutDate.value = isEditingHistoryWorkout ? workout.date : "";
   elements.finishWorkout.textContent = isEditingHistoryWorkout ? "Zurück zum Verlauf" : "Training beenden";
-  const hasCategory = WORKOUT_CATEGORIES.includes(workout.category);
+  const hasCategory = Boolean(workout.category);
   elements.workoutCategoryPicker.classList.toggle("is-hidden", hasCategory && !isEditingHistoryWorkout);
   elements.workoutMachineStep.classList.toggle("is-hidden", !hasCategory);
   elements.workoutCategoryTitle.textContent = hasCategory
-    ? `${workout.category} · Training ${trainingNumber(workout)}`
+    ? `${workoutSplitName(workout)} · Training ${trainingNumber(workout)}${workout.warmup ? " · Aufwärmtraining" : ""}`
     : "Trainingstag auswählen";
 
-  for (const button of elements.workoutCategoryPicker.querySelectorAll(".category-choice")) {
-    button.classList.toggle("is-selected", button.dataset.category === workout.category);
+  elements.workoutCategoryPicker.replaceChildren();
+  const splits = [...state.workoutSplits];
+  if (hasCategory && !splits.some((split) => split.id === workout.category || split.name === workout.category)) {
+    splits.push({
+      id: workout.category,
+      name: workoutSplitName(workout),
+      muscleGroups: workoutMuscleGroups(workout),
+    });
+  }
+  for (const split of splits) {
+    const button = document.createElement("button");
+    button.className = "category-choice";
+    button.type = "button";
+    button.dataset.category = split.id;
+    button.textContent = split.name;
+    button.classList.toggle("is-selected", split.id === workout.category || split.name === workout.category);
+    elements.workoutCategoryPicker.append(button);
   }
 
   if (!hasCategory) {
@@ -1070,8 +1204,14 @@ function renderWorkout() {
         <button class="add-set" type="button">＋ Satz hinzufügen</button>
       </div>`;
     card.querySelector("h3").textContent = machine.name;
-    card.querySelector(".machine-settings").textContent =
-      `${machine.muscleGroup ? `${machine.muscleGroup} · ` : ""}Bereich ${machine.minReps}–${machine.maxReps} Wdh. · Gewichtssprung ${formatNumber(machine.increment)} kg`;
+    const machineSettings = [
+      machine.muscleGroup,
+      machine.seatHeight ? `Sitzhöhe ${machine.seatHeight}` : "",
+      machine.seatAdjustment ? `Sitzeinstellung ${machine.seatAdjustment}` : "",
+      `Bereich ${machine.minReps}–${machine.maxReps} Wdh.`,
+      `Gewichtssprung ${formatNumber(machine.increment)} kg`,
+    ].filter(Boolean);
+    card.querySelector(".machine-settings").textContent = machineSettings.join(" · ");
     const firstSuggestion = suggestionFor(machine, previousExercise, 0);
     card.querySelector(".next-target").textContent = firstSuggestion
       ? `Nächstes Ziel: ${formatNumber(firstSuggestion.weight)} kg × ${firstSuggestion.reps} Wdh.`
@@ -1082,7 +1222,7 @@ function renderWorkout() {
         .filter((set) => set.weight !== null && set.reps !== null)
         .map((set) => `${formatNumber(set.weight)} kg × ${set.reps} Wdh.`);
       previousPanel.textContent = previousSets.length
-        ? `${previousWorkout.category ? `${previousWorkout.category} · ` : ""}${formatWorkoutDate(previousWorkout.date)} · ${previousSets.join(" · ")}`
+        ? `${previousWorkout.category ? `${workoutSplitName(previousWorkout)} · ` : ""}${formatWorkoutDate(previousWorkout.date)} · ${previousSets.join(" · ")}`
         : `${formatWorkoutDate(previousWorkout.date)} · Keine Sätze eingetragen`;
     } else {
       previousPanel.textContent = "Für diese Maschine gibt es noch kein früheres Training.";
@@ -1289,13 +1429,14 @@ function appendFoodEntries(container, entries) {
 }
 
 function workoutTitle(workout) {
-  if (!WORKOUT_CATEGORIES.includes(workout.category)) {
+  if (!workout.category) {
     return "Training";
   }
-  return `${workout.category} · Training ${trainingNumber(workout)}`;
+  return `${workoutSplitName(workout)} · Training ${trainingNumber(workout)}${workout.warmup ? " · Aufwärmtraining" : ""}`;
 }
 
 function renderHistory() {
+  renderHistoryCategoryOptions();
   elements.historyList.replaceChildren();
   const days = new Map();
   const ensureDay = (date) => {
@@ -1416,12 +1557,22 @@ function appendTrainingDetails(container, workouts) {
       machine.className = "detail-machine";
       const name = document.createElement("strong");
       name.textContent = profile?.name ?? "Unbekannte Maschine";
+      const setup = document.createElement("p");
+      setup.textContent = [
+        profile?.muscleGroup,
+        profile?.seatHeight ? `Sitzhöhe ${profile.seatHeight}` : "",
+        profile?.seatAdjustment ? `Sitzeinstellung ${profile.seatAdjustment}` : "",
+      ].filter(Boolean).join(" · ");
       const sets = document.createElement("p");
       const completedSets = exercise.sets
         .filter((set) => set.weight !== null && set.reps !== null)
         .map((set) => `${formatNumber(set.weight)} kg × ${set.reps} Wdh.`);
       sets.textContent = completedSets.length > 0 ? completedSets.join(" · ") : "Keine Sätze eingetragen";
-      machine.append(name, sets);
+      machine.append(name);
+      if (setup.textContent) {
+        machine.append(setup);
+      }
+      machine.append(sets);
       section.append(machine);
     }
     if (workout.exercises.length === 0) {
@@ -1573,8 +1724,77 @@ function openHistoryDetail(day) {
   elements.historyDialog.showModal();
 }
 
+function resetWorkoutSplitForm() {
+  elements.workoutSplitForm.reset();
+  elements.workoutSplitFormTitle.textContent = "Trainingstag hinzufügen";
+  elements.workoutSplitSubmit.textContent = "Trainingstag speichern";
+  elements.cancelWorkoutSplitEdit.classList.add("is-hidden");
+  editingWorkoutSplitId = null;
+}
+
+function renderWorkoutSplits() {
+  elements.workoutSplitList.replaceChildren();
+  for (const split of state.workoutSplits) {
+    const card = document.createElement("article");
+    card.className = "workout-split-card";
+    const info = document.createElement("div");
+    const name = document.createElement("h4");
+    name.textContent = split.name;
+    const groups = document.createElement("p");
+    groups.textContent = split.muscleGroups.join(" · ");
+    info.append(name, groups);
+
+    const actions = document.createElement("div");
+    actions.className = "machine-actions";
+    const edit = document.createElement("button");
+    edit.className = "button button-secondary";
+    edit.type = "button";
+    edit.textContent = "Bearbeiten";
+    edit.addEventListener("click", () => {
+      editingWorkoutSplitId = split.id;
+      elements.workoutSplitName.value = split.name;
+      for (const checkbox of elements.workoutSplitMuscleGroups) {
+        checkbox.checked = split.muscleGroups.includes(checkbox.value);
+      }
+      elements.workoutSplitFormTitle.textContent = "Trainingstag bearbeiten";
+      elements.workoutSplitSubmit.textContent = "Änderungen speichern";
+      elements.cancelWorkoutSplitEdit.classList.remove("is-hidden");
+      elements.workoutSplitForm.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    const remove = document.createElement("button");
+    remove.className = "button button-danger";
+    remove.type = "button";
+    remove.textContent = "Entfernen";
+    remove.addEventListener("click", () => {
+      if (state.workoutSplits.length <= 1) {
+        showNotice("Es muss mindestens ein Trainingstag im Split vorhanden sein.");
+        return;
+      }
+      if (!window.confirm(`Trainingstag „${split.name}“ aus deinem Split entfernen? Gespeicherte Trainings bleiben erhalten.`)) {
+        return;
+      }
+      const previousSplits = state.workoutSplits;
+      state.workoutSplits = state.workoutSplits.filter((entry) => entry.id !== split.id);
+      if (editingWorkoutSplitId === split.id) {
+        resetWorkoutSplitForm();
+      }
+      if (!saveState()) {
+        state.workoutSplits = previousSplits;
+        return;
+      }
+      render();
+    });
+    actions.append(edit, remove);
+    card.append(info, actions);
+    elements.workoutSplitList.append(card);
+  }
+}
+
 function resetMachineForm() {
   elements.machineForm.reset();
+  for (const option of elements.machineForm.elements.muscleGroup.querySelectorAll("option[data-legacy]")) {
+    option.remove();
+  }
   elements.machineFormTitle.textContent = "Maschine hinzufügen";
   elements.machineSubmit.textContent = "Maschine speichern";
   elements.cancelMachineEdit.classList.add("is-hidden");
@@ -1598,7 +1818,19 @@ function editMachine(machine) {
   machinePhotoTouched = false;
   pendingMachinePhoto = null;
   elements.machineForm.elements.name.value = machine.name;
-  elements.machineForm.elements.muscleGroup.value = machine.muscleGroup ?? "";
+  const muscleGroupSelect = elements.machineForm.elements.muscleGroup;
+  for (const option of muscleGroupSelect.querySelectorAll("option[data-legacy]")) {
+    option.remove();
+  }
+  const muscleGroup = machine.muscleGroup ?? "";
+  if (muscleGroup && !MUSCLE_GROUPS.includes(muscleGroup)) {
+    const option = new Option(`${muscleGroup} (bisherige Angabe)`, muscleGroup);
+    option.dataset.legacy = "true";
+    muscleGroupSelect.append(option);
+  }
+  muscleGroupSelect.value = muscleGroup;
+  elements.machineForm.elements.seatHeight.value = machine.seatHeight ?? "";
+  elements.machineForm.elements.seatAdjustment.value = machine.seatAdjustment ?? "";
   elements.machineForm.elements.minReps.value = machine.minReps;
   elements.machineForm.elements.maxReps.value = machine.maxReps;
   elements.machineForm.elements.increment.value = machine.increment;
@@ -1668,8 +1900,13 @@ function renderMachines() {
     header.append(name, actions);
     const detail = document.createElement("p");
     detail.className = "machine-detail";
-    detail.textContent =
-      `${machine.muscleGroup ? `${machine.muscleGroup} · ` : ""}${machine.minReps}–${machine.maxReps} Wiederholungen · Gewichtssprung ${formatNumber(machine.increment)} kg`;
+    detail.textContent = [
+      machine.muscleGroup,
+      machine.seatHeight ? `Sitzhöhe ${machine.seatHeight}` : "",
+      machine.seatAdjustment ? `Sitzeinstellung ${machine.seatAdjustment}` : "",
+      `${machine.minReps}–${machine.maxReps} Wiederholungen`,
+      `Gewichtssprung ${formatNumber(machine.increment)} kg`,
+    ].filter(Boolean).join(" · ");
     card.append(header, detail);
     elements.machineList.append(card);
   }
@@ -1707,6 +1944,10 @@ function validateMachineImport(value) {
       || ids.has(machine.id)
       || typeof machine.name !== "string"
       || typeof machine.muscleGroup !== "string"
+      || (machine.seatHeight !== undefined && typeof machine.seatHeight !== "string")
+      || (machine.seatAdjustment !== undefined && typeof machine.seatAdjustment !== "string")
+      || (machine.seatHeight?.length ?? 0) > 60
+      || (machine.seatAdjustment?.length ?? 0) > 60
       || machine.name.trim().length === 0
       || machine.name.length > 60
       || machine.muscleGroup.length > 60
@@ -1743,7 +1984,12 @@ function validateMachineImport(value) {
     photos[machine.photoId] = photo;
   }
   return {
-    machines: value.machines.map((machine) => ({ ...machine, name: machine.name.trim() })),
+    machines: value.machines.map((machine) => ({
+      ...machine,
+      name: machine.name.trim(),
+      seatHeight: machine.seatHeight ?? "",
+      seatAdjustment: machine.seatAdjustment ?? "",
+    })),
     photos,
   };
 }
@@ -2024,6 +2270,7 @@ function render() {
   }
   renderWorkout();
   renderHistory();
+  renderWorkoutSplits();
   renderMachines();
   renderTodos();
   renderNutrition();
@@ -2070,7 +2317,7 @@ function showView(viewName) {
 function addMachineToWorkout(machineId) {
   const workout = activeWorkout();
   const machine = state.machines.find((item) => item.id === machineId);
-  if (!workout || !machine || !WORKOUT_CATEGORIES.includes(workout.category)) {
+  if (!workout || !machine || !workout.category) {
     return;
   }
   if (workout.exercises.some((exercise) => exercise.machineId === machine.id)) {
@@ -2177,10 +2424,12 @@ elements.newWorkout.addEventListener("click", () => {
     id: makeId(),
     date: todayString(),
     createdAt: new Date().toISOString(),
+    warmup: false,
     exercises: [],
   };
   state.workouts.push(workout);
   state.activeWorkoutId = workout.id;
+  showAllWorkoutMachines = false;
   if (!saveState()) {
     state.workouts.pop();
     state.activeWorkoutId = null;
@@ -2207,7 +2456,8 @@ elements.nutritionSick.addEventListener("change", () => {
 
 elements.workoutCategoryPicker.addEventListener("click", (event) => {
   const button = event.target.closest(".category-choice");
-  if (!button || !WORKOUT_CATEGORIES.includes(button.dataset.category)) {
+  const split = state.workoutSplits.find((entry) => entry.id === button?.dataset.category);
+  if (!button || !split) {
     return;
   }
   const workout = activeWorkout();
@@ -2215,12 +2465,39 @@ elements.workoutCategoryPicker.addEventListener("click", (event) => {
     return;
   }
   const previousCategory = workout.category;
-  workout.category = button.dataset.category;
+  const previousSplitName = workout.splitName;
+  const previousMuscleGroups = workout.muscleGroups;
+  workout.category = split.id;
+  workout.splitName = split.name;
+  workout.muscleGroups = [...split.muscleGroups];
+  showAllWorkoutMachines = false;
   if (!saveState()) {
     workout.category = previousCategory;
+    workout.splitName = previousSplitName;
+    workout.muscleGroups = previousMuscleGroups;
     return;
   }
   render();
+});
+
+elements.workoutWarmup.addEventListener("change", () => {
+  const workout = activeWorkout();
+  if (!workout) {
+    return;
+  }
+  const previousWarmup = workout.warmup;
+  workout.warmup = elements.workoutWarmup.checked;
+  if (!saveState()) {
+    workout.warmup = previousWarmup;
+    return;
+  }
+  renderWorkout();
+  renderHistory();
+});
+
+elements.toggleAllMachines.addEventListener("click", () => {
+  showAllWorkoutMachines = !showAllWorkoutMachines;
+  renderWorkout();
 });
 
 elements.finishWorkout.addEventListener("click", () => {
@@ -2422,24 +2699,67 @@ elements.machineImportFile.addEventListener("change", async () => {
   }
 });
 
+elements.workoutSplitForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = elements.workoutSplitName.value.trim();
+  const muscleGroups = elements.workoutSplitMuscleGroups
+    .filter((checkbox) => checkbox.checked)
+    .map((checkbox) => checkbox.value);
+  const duplicateName = state.workoutSplits.some((split) =>
+    split.id !== editingWorkoutSplitId
+    && split.name.toLocaleLowerCase("de-DE") === name.toLocaleLowerCase("de-DE"));
+  if (!name || muscleGroups.length === 0 || duplicateName) {
+    showNotice(duplicateName
+      ? "Dieser Name wird bereits für einen Trainingstag verwendet."
+      : "Bitte gib einen Namen ein und wähle mindestens eine Muskelgruppe.");
+    return;
+  }
+
+  const previousSplits = state.workoutSplits;
+  const currentSplit = editingWorkoutSplitId
+    ? state.workoutSplits.find((split) => split.id === editingWorkoutSplitId)
+    : null;
+  const updatedSplit = {
+    id: currentSplit?.id ?? makeId(),
+    name,
+    muscleGroups,
+  };
+  state.workoutSplits = currentSplit
+    ? state.workoutSplits.map((split) => split.id === currentSplit.id ? updatedSplit : split)
+    : [...state.workoutSplits, updatedSplit];
+  if (!saveState()) {
+    state.workoutSplits = previousSplits;
+    return;
+  }
+  resetWorkoutSplitForm();
+  render();
+});
+
+elements.cancelWorkoutSplitEdit.addEventListener("click", resetWorkoutSplitForm);
+
 elements.machineForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const formData = new FormData(elements.machineForm);
   const name = String(formData.get("name") ?? "").trim();
   const muscleGroup = String(formData.get("muscleGroup") ?? "").trim();
+  const seatHeight = String(formData.get("seatHeight") ?? "").trim();
+  const seatAdjustment = String(formData.get("seatAdjustment") ?? "").trim();
   const minReps = Number(formData.get("minReps"));
   const maxReps = Number(formData.get("maxReps"));
   const increment = Number(formData.get("increment"));
+  const existing = editingMachineId
+    ? state.machines.find((machine) => machine.id === editingMachineId)
+    : null;
 
-  if (!name || !muscleGroup || !Number.isInteger(minReps) || !Number.isInteger(maxReps)
+  if (!name
+    || (!MUSCLE_GROUPS.includes(muscleGroup) && muscleGroup !== existing?.muscleGroup)
+    || seatHeight.length > 60 || seatAdjustment.length > 60
+    || !Number.isInteger(minReps) || !Number.isInteger(maxReps)
     || minReps < 1 || maxReps < minReps || !Number.isFinite(increment) || increment <= 0) {
     showNotice("Bitte gib Name, Muskelgruppe, einen gültigen Wiederholungsbereich und einen Gewichtssprung größer als 0 ein.");
     return;
   }
 
-  const existing = editingMachineId
-    ? state.machines.find((machine) => machine.id === editingMachineId)
-    : null;
   const oldPhotoId = existing?.photoId ?? null;
   let photoId = oldPhotoId;
   if (machinePhotoTouched) {
@@ -2452,6 +2772,8 @@ elements.machineForm.addEventListener("submit", (event) => {
     id: existing?.id ?? makeId(),
     name,
     muscleGroup,
+    seatHeight,
+    seatAdjustment,
     minReps,
     maxReps,
     increment,

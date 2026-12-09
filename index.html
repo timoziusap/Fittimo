@@ -139,13 +139,16 @@
           </div>
 
           <div id="workout-category-picker" class="category-picker">
-            <button class="category-choice" type="button" data-category="Brust &amp; Schulter">Brust &amp; Schulter</button>
-            <button class="category-choice" type="button" data-category="Rücken &amp; Bauch">Rücken &amp; Bauch</button>
-            <button class="category-choice" type="button" data-category="Arme">Arme</button>
           </div>
+
+          <label class="sick-toggle workout-warmup-toggle">
+            <input id="workout-warmup" type="checkbox">
+            <span>Aufwärmtraining</span>
+          </label>
 
           <div id="workout-machine-step" class="workout-machine-step is-hidden">
             <h3>Maschine auswählen</h3>
+            <button class="button button-secondary is-hidden" id="toggle-all-machines" type="button">Alle Maschinen anzeigen</button>
             <div id="machine-choices" class="machine-choices"></div>
             <p id="empty-machine-choices" class="machine-choices-empty is-hidden">Füge zuerst im Tab „Maschinen“ ein Gerät hinzu.</p>
             <div id="workout-exercises" class="exercise-list"></div>
@@ -219,9 +222,6 @@
             <span>Trainingsart</span>
             <select id="history-category">
               <option value="all">Alle Muskelgruppen</option>
-              <option value="Brust & Schulter">Brust &amp; Schulter</option>
-              <option value="Rücken & Bauch">Rücken &amp; Bauch</option>
-              <option value="Arme">Arme</option>
             </select>
           </label>
           <label class="field">
@@ -274,6 +274,36 @@
         </div>
 
         <div class="admin-section-heading">
+          <h3>Trainings-Split</h3>
+        </div>
+        <p class="form-intro">Lege Trainingstage an und wähle aus, welche Muskelgruppen dazugehören.</p>
+        <form class="panel workout-split-form" id="workout-split-form">
+          <h3 id="workout-split-form-title">Trainingstag hinzufügen</h3>
+          <label class="field field-wide">
+            <span>Name des Trainingstags</span>
+            <input id="workout-split-name" name="name" type="text" maxlength="60" required>
+          </label>
+          <fieldset class="muscle-group-options field-wide">
+            <legend>Muskelgruppen</legend>
+            <div id="workout-split-muscle-groups" class="muscle-group-checkboxes">
+              <label><input type="checkbox" value="Brachiales"> Brachiales</label>
+              <label><input type="checkbox" value="Bizeps"> Bizeps</label>
+              <label><input type="checkbox" value="Trizeps"> Trizeps</label>
+              <label><input type="checkbox" value="Brust"> Brust</label>
+              <label><input type="checkbox" value="Bauch"> Bauch</label>
+              <label><input type="checkbox" value="Schulter"> Schulter</label>
+              <label><input type="checkbox" value="Rücken"> Rücken</label>
+              <label><input type="checkbox" value="Beine"> Beine</label>
+            </div>
+          </fieldset>
+          <div class="form-actions form-submit">
+            <button class="button button-primary" id="workout-split-submit" type="submit">Trainingstag speichern</button>
+            <button class="button button-secondary is-hidden" id="cancel-workout-split-edit" type="button">Abbrechen</button>
+          </div>
+        </form>
+        <div id="workout-split-list" class="workout-split-list"></div>
+
+        <div class="admin-section-heading">
           <h3>Maschinen</h3>
         </div>
         <div class="machine-transfer-actions">
@@ -289,7 +319,25 @@
           </label>
           <label class="field field-wide">
             <span>Muskelgruppe</span>
-            <input name="muscleGroup" type="text" maxlength="60" required>
+            <select name="muscleGroup" required>
+              <option value="">Muskelgruppe auswählen</option>
+              <option value="Brachiales">Brachiales</option>
+              <option value="Bizeps">Bizeps</option>
+              <option value="Trizeps">Trizeps</option>
+              <option value="Brust">Brust</option>
+              <option value="Bauch">Bauch</option>
+              <option value="Schulter">Schulter</option>
+              <option value="Rücken">Rücken</option>
+              <option value="Beine">Beine</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Sitzhöhe (optional)</span>
+            <input name="seatHeight" type="text" maxlength="60">
+          </label>
+          <label class="field">
+            <span>Sitzeinstellung (optional)</span>
+            <input name="seatAdjustment" type="text" maxlength="60">
           </label>
           <label class="field field-wide">
             <span>Maschinenbild (optional)</span>
