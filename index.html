@@ -208,10 +208,14 @@
         <div class="section-heading">
           <h2>Verlauf</h2>
         </div>
-        <section id="history-nutrition-average" class="panel history-nutrition-average is-hidden" aria-label="Ernährungs-Wochendurchschnitt">
-          <h3>Durchschnitt der letzten 7 abgeschlossenen Tage</h3>
-          <div id="history-nutrition-average-content"></div>
-        </section>
+        <details id="history-nutrition-average" class="panel history-nutrition-average is-hidden">
+          <summary class="history-nutrition-average-summary">
+            <h3>Durchschnitt der letzten 7 abgeschlossenen Tage</h3>
+            <span id="history-nutrition-average-content"></span>
+            <span class="history-nutrition-average-toggle">Berücksichtigte Tage anzeigen</span>
+          </summary>
+          <div id="history-nutrition-average-days" class="history-nutrition-average-days"></div>
+        </details>
         <div class="history-filters">
           <label class="field">
             <span>Einträge</span>

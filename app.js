@@ -93,6 +93,7 @@ const elements = {
   emptyHistory: document.querySelector("#empty-history"),
   historyNutritionAverage: document.querySelector("#history-nutrition-average"),
   historyNutritionAverageContent: document.querySelector("#history-nutrition-average-content"),
+  historyNutritionAverageDays: document.querySelector("#history-nutrition-average-days"),
   machineForm: document.querySelector("#machine-form"),
   machineFormTitle: document.querySelector("#machine-form-title"),
   machinePhoto: document.querySelector("#machine-photo"),
@@ -964,6 +965,10 @@ function formatNumber(number) {
   return new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 }).format(number);
 }
 
+function formatCalories(number) {
+  return new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(number);
+}
+
 function profileForExercise(exercise, preferSnapshot = false) {
   if (preferSnapshot && exercise.machineSnapshot) {
     return exercise.machineSnapshot;
@@ -1350,7 +1355,7 @@ function nutritionTotals(entries) {
 
 function completedNutritionWeeklyAverage() {
   const totals = { calories: 0, protein: 0 };
-  let daysCount = 0;
+  const days = [];
   let date = todayString();
   for (let index = 0; index < 7; index += 1) {
     date = previousDateString(date);
@@ -1362,42 +1367,54 @@ function completedNutritionWeeklyAverage() {
     const dayTotals = nutritionTotals(entries);
     totals.calories += dayTotals.calories;
     totals.protein += dayTotals.protein;
-    daysCount += 1;
+    days.push({ date, ...dayTotals });
   }
   return {
-    calories: daysCount ? totals.calories / daysCount : 0,
-    protein: daysCount ? totals.protein / daysCount : 0,
-    daysCount,
+    calories: days.length ? totals.calories / days.length : 0,
+    protein: days.length ? totals.protein / days.length : 0,
+    days,
   };
 }
 
 function renderNutritionWeeklyAverage() {
   elements.historyNutritionAverage.classList.remove("is-hidden");
   elements.historyNutritionAverageContent.replaceChildren();
+  elements.historyNutritionAverageDays.replaceChildren();
   const average = completedNutritionWeeklyAverage();
-  const description = document.createElement("p");
+  const description = document.createElement("span");
   description.className = "history-nutrition-average-description";
-  if (average.daysCount === 0) {
+  if (average.days.length === 0) {
     description.textContent = "Noch keine erfassten Ernährungstage in den letzten 7 abgeschlossenen Tagen.";
     elements.historyNutritionAverageContent.append(description);
     return;
   }
-  description.textContent = `Berechnet aus ${average.daysCount} erfassten Tagen.`;
-  const metrics = document.createElement("div");
+  description.textContent = `Berechnet aus ${average.days.length} erfassten Tagen.`;
+  const metrics = document.createElement("span");
   metrics.className = "history-nutrition-average-metrics";
   for (const metric of [
     { label: "Kalorien", value: average.calories, unit: "kcal" },
     { label: "Protein", value: average.protein, unit: "g" },
   ]) {
-    const item = document.createElement("p");
+    const item = document.createElement("span");
     const label = document.createElement("span");
     label.textContent = `${metric.label} `;
     const value = document.createElement("strong");
-    value.textContent = `${formatNumber(metric.value)} ${metric.unit}`;
+    value.textContent = `${metric.label === "Kalorien" ? formatCalories(metric.value) : formatNumber(metric.value)} ${metric.unit}`;
     item.append(label, value);
     metrics.append(item);
   }
   elements.historyNutritionAverageContent.append(description, metrics);
+
+  for (const day of average.days) {
+    const row = document.createElement("div");
+    row.className = "history-nutrition-average-day";
+    const date = document.createElement("strong");
+    date.textContent = formatDate(day.date);
+    const values = document.createElement("span");
+    values.textContent = `${formatCalories(day.calories)} kcal · ${formatNumber(day.protein)} g Protein`;
+    row.append(date, values);
+    elements.historyNutritionAverageDays.append(row);
+  }
 }
 
 function appendNutritionProgress(container, day, entries) {
