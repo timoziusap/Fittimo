@@ -1371,12 +1371,8 @@ function completedNutritionWeeklyAverage() {
   };
 }
 
-function renderNutritionWeeklyAverage(selectedType) {
-  const isNutritionHistory = selectedType === "nutrition";
-  elements.historyNutritionAverage.classList.toggle("is-hidden", !isNutritionHistory);
-  if (!isNutritionHistory) {
-    return;
-  }
+function renderNutritionWeeklyAverage() {
+  elements.historyNutritionAverage.classList.remove("is-hidden");
   elements.historyNutritionAverageContent.replaceChildren();
   const average = completedNutritionWeeklyAverage();
   const description = document.createElement("p");
@@ -1526,7 +1522,7 @@ function renderHistory() {
   }
 
   const selectedType = elements.historyType.value;
-  renderNutritionWeeklyAverage(selectedType);
+  renderNutritionWeeklyAverage();
   const selectedCategory = elements.historyCategory.value;
   const limit = elements.historyLimit.value;
   const filtered = [...days.values()]
