@@ -91,6 +91,8 @@ const elements = {
   nutritionSick: document.querySelector("#nutrition-sick"),
   historyList: document.querySelector("#history-list"),
   emptyHistory: document.querySelector("#empty-history"),
+  historyNutritionAverage: document.querySelector("#history-nutrition-average"),
+  historyNutritionAverageContent: document.querySelector("#history-nutrition-average-content"),
   machineForm: document.querySelector("#machine-form"),
   machineFormTitle: document.querySelector("#machine-form-title"),
   machinePhoto: document.querySelector("#machine-photo"),
@@ -862,6 +864,13 @@ function nextDateString(dateString) {
   return localDate.toISOString().slice(0, 10);
 }
 
+function previousDateString(dateString) {
+  const date = new Date(`${dateString}T12:00:00`);
+  date.setDate(date.getDate() - 1);
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 10);
+}
+
 function renderHome() {
   const date = todayString();
   const [year, month, day] = date.split("-").map(Number);
@@ -1339,6 +1348,62 @@ function nutritionTotals(entries) {
   }), { calories: 0, protein: 0 });
 }
 
+function completedNutritionWeeklyAverage() {
+  const totals = { calories: 0, protein: 0 };
+  let daysCount = 0;
+  let date = todayString();
+  for (let index = 0; index < 7; index += 1) {
+    date = previousDateString(date);
+    const day = nutritionDayFor(date);
+    const entries = nutritionEntriesFor(date);
+    if (!day || day.forgotten || entries.length === 0) {
+      continue;
+    }
+    const dayTotals = nutritionTotals(entries);
+    totals.calories += dayTotals.calories;
+    totals.protein += dayTotals.protein;
+    daysCount += 1;
+  }
+  return {
+    calories: daysCount ? totals.calories / daysCount : 0,
+    protein: daysCount ? totals.protein / daysCount : 0,
+    daysCount,
+  };
+}
+
+function renderNutritionWeeklyAverage(selectedType) {
+  const isNutritionHistory = selectedType === "nutrition";
+  elements.historyNutritionAverage.classList.toggle("is-hidden", !isNutritionHistory);
+  if (!isNutritionHistory) {
+    return;
+  }
+  elements.historyNutritionAverageContent.replaceChildren();
+  const average = completedNutritionWeeklyAverage();
+  const description = document.createElement("p");
+  description.className = "history-nutrition-average-description";
+  if (average.daysCount === 0) {
+    description.textContent = "Noch keine erfassten Ernährungstage in den letzten 7 abgeschlossenen Tagen.";
+    elements.historyNutritionAverageContent.append(description);
+    return;
+  }
+  description.textContent = `Berechnet aus ${average.daysCount} erfassten Tagen.`;
+  const metrics = document.createElement("div");
+  metrics.className = "history-nutrition-average-metrics";
+  for (const metric of [
+    { label: "Kalorien", value: average.calories, unit: "kcal" },
+    { label: "Protein", value: average.protein, unit: "g" },
+  ]) {
+    const item = document.createElement("p");
+    const label = document.createElement("span");
+    label.textContent = `${metric.label} `;
+    const value = document.createElement("strong");
+    value.textContent = `${formatNumber(metric.value)} ${metric.unit}`;
+    item.append(label, value);
+    metrics.append(item);
+  }
+  elements.historyNutritionAverageContent.append(description, metrics);
+}
+
 function appendNutritionProgress(container, day, entries) {
   const totals = nutritionTotals(entries);
   const metrics = [
@@ -1461,6 +1526,7 @@ function renderHistory() {
   }
 
   const selectedType = elements.historyType.value;
+  renderNutritionWeeklyAverage(selectedType);
   const selectedCategory = elements.historyCategory.value;
   const limit = elements.historyLimit.value;
   const filtered = [...days.values()]

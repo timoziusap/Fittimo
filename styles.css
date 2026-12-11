@@ -1489,6 +1489,34 @@ h3,
   margin-bottom: 12px;
 }
 
+.history-nutrition-average {
+  margin-bottom: 12px;
+  padding: 16px;
+}
+
+.history-nutrition-average h3 {
+  margin: 0 0 8px;
+}
+
+.history-nutrition-average-description,
+.history-nutrition-average-metrics p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.history-nutrition-average-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.history-nutrition-average-metrics strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+
 .history-day-card {
   display: block;
   width: 100%;
