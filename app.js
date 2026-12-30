@@ -252,6 +252,7 @@ function isValidState(value) {
       && Array.isArray(workout.exercises)
       && workout.exercises.every((exercise) =>
         typeof exercise.machineId === "string"
+        && (exercise.unilateral === undefined || typeof exercise.unilateral === "boolean")
         && (exercise.machineSnapshot === undefined || (
           typeof exercise.machineSnapshot.name === "string"
           && typeof exercise.machineSnapshot.muscleGroup === "string"
@@ -264,6 +265,8 @@ function isValidState(value) {
         && Array.isArray(exercise.sets)
         && exercise.sets.every((set) =>
           isOptionalNumber(set.weight)
+          && (set.weightLeft === undefined || isOptionalNumber(set.weightLeft))
+          && (set.weightRight === undefined || isOptionalNumber(set.weightRight))
           && (set.reps === null || Number.isInteger(set.reps)))))
     && (value.activeWorkoutId === null || typeof value.activeWorkoutId === "string")
     && (value.foodEntries === undefined || (
@@ -999,27 +1002,70 @@ function trainingNumber(workout) {
   return categoryWorkouts.findIndex((entry) => entry.id === workout.id) + 1;
 }
 
-function suggestionFor(machine, previousExercise, setIndex) {
+function suggestionFor(machine, previousExercise, setIndex, unilateral = false) {
   const previousSet = previousExercise?.sets[setIndex];
-  if (!previousSet || previousSet.weight === null || previousSet.reps === null) {
+  if (!previousSet || previousSet.reps === null) {
     return null;
   }
 
-  if (previousSet.reps >= machine.maxReps) {
-    const nextWeight = previousSet.weight + machine.increment;
+  const increaseWeight = (weight) => weight === null || weight === undefined
+    ? null
+    : previousSet.reps >= machine.maxReps ? weight + machine.increment : weight;
+  const nextReps = previousSet.reps >= machine.maxReps
+    ? machine.minReps
+    : Math.min(machine.maxReps, Math.max(machine.minReps, previousSet.reps + 1));
+  if (unilateral) {
+    const previousLeft = previousExercise.unilateral
+      ? previousSet.weightLeft ?? previousSet.weightRight
+      : previousSet.weight;
+    const previousRight = previousExercise.unilateral
+      ? previousSet.weightRight ?? previousSet.weightLeft
+      : previousSet.weight;
+    const weightLeft = increaseWeight(previousLeft);
+    const weightRight = increaseWeight(previousRight);
+    if (weightLeft === null && weightRight === null) {
+      return null;
+    }
+    const sideTargets = [
+      weightLeft === null ? "" : `Links ${formatNumber(weightLeft)} kg`,
+      weightRight === null ? "" : `Rechts ${formatNumber(weightRight)} kg`,
+    ].filter(Boolean);
     return {
-      weight: nextWeight,
-      reps: machine.minReps,
-      text: `Vorschlag: ${formatNumber(nextWeight)} kg · ${machine.minReps} Wdh.`,
+      weightLeft,
+      weightRight,
+      reps: nextReps,
+      text: `Vorschlag: ${sideTargets.join(" · ")} · ${nextReps} Wdh.`,
     };
   }
 
-  const nextReps = Math.min(machine.maxReps, Math.max(machine.minReps, previousSet.reps + 1));
+  const previousWeight = previousExercise.unilateral
+    ? previousSet.weightLeft ?? previousSet.weightRight
+    : previousSet.weight;
+  const nextWeight = increaseWeight(previousWeight);
+  if (nextWeight === null) {
+    return null;
+  }
   return {
-    weight: previousSet.weight,
+    weight: nextWeight,
     reps: nextReps,
-    text: `Vorschlag: ${formatNumber(previousSet.weight)} kg · ${nextReps} Wdh.`,
+    text: `Vorschlag: ${formatNumber(nextWeight)} kg · ${nextReps} Wdh.`,
   };
+}
+
+function formatExerciseSet(set, unilateral = false) {
+  if (set.reps === null) {
+    return null;
+  }
+  if (unilateral) {
+    const sideWeights = [
+      set.weightLeft === null || set.weightLeft === undefined ? "" : `Links ${formatNumber(set.weightLeft)} kg`,
+      set.weightRight === null || set.weightRight === undefined ? "" : `Rechts ${formatNumber(set.weightRight)} kg`,
+    ].filter(Boolean);
+    return sideWeights.length ? `${sideWeights.join(" · ")} × ${set.reps} Wdh.` : null;
+  }
+  return set.weight === null || set.weight === undefined
+    ? null
+    : `${formatNumber(set.weight)} kg × ${set.reps} Wdh.`;
 }
 
 function photoFor(photoId) {
@@ -1185,7 +1231,7 @@ function renderWorkout() {
   }
 
   renderMachineChoices(workout);
-  for (const exercise of workout.exercises) {
+  for (const [exerciseIndex, exercise] of workout.exercises.entries()) {
     const machine = profileForExercise(exercise);
     if (!machine) {
       continue;
@@ -1199,6 +1245,7 @@ function renderWorkout() {
         <div class="exercise-title-wrap">
           <div class="machine-thumbnail-wrap"></div>
           <div>
+            <label class="exercise-order"><span>Übung</span><select aria-label="Übungsreihenfolge"></select></label>
             <h3></h3>
             <div class="machine-settings"></div>
           </div>
@@ -1211,13 +1258,31 @@ function renderWorkout() {
       </div>
       <div class="previous-workout is-hidden"></div>
       <div class="sets-wrap">
+        <label class="sick-toggle unilateral-toggle">
+          <input class="unilateral-checkbox" type="checkbox">
+          <span>Einarmig</span>
+        </label>
         <div class="set-head">
-          <span>Satz</span><span>Gewicht (kg)</span><span>Wdh.</span><span class="suggestion-heading">Nächstes Mal</span><span></span>
+          <span>Satz</span><span class="set-heading-left">Gewicht (kg)</span><span class="set-heading-right is-hidden">Rechts (kg)</span><span>Wdh.</span><span class="suggestion-heading">Nächstes Mal</span><span></span>
         </div>
         <div class="set-rows"></div>
         <button class="add-set" type="button">＋ Satz hinzufügen</button>
       </div>`;
     card.querySelector("h3").textContent = machine.name;
+    const orderSelect = card.querySelector(".exercise-order select");
+    for (let position = 1; position <= workout.exercises.length; position += 1) {
+      const option = document.createElement("option");
+      option.value = String(position);
+      option.textContent = String(position);
+      orderSelect.append(option);
+    }
+    orderSelect.value = String(exerciseIndex + 1);
+    orderSelect.addEventListener("change", () => {
+      const [movedExercise] = workout.exercises.splice(exerciseIndex, 1);
+      workout.exercises.splice(Number(orderSelect.value) - 1, 0, movedExercise);
+      saveState();
+      render();
+    });
     const machineSettings = [
       machine.muscleGroup,
       machine.seatHeight ? `Sitzhöhe ${machine.seatHeight}` : "",
@@ -1226,18 +1291,19 @@ function renderWorkout() {
       `Gewichtssprung ${formatNumber(machine.increment)} kg`,
     ].filter(Boolean);
     card.querySelector(".machine-settings").textContent = machineSettings.join(" · ");
-    const firstSuggestion = suggestionFor(machine, previousExercise, 0);
+    const firstSuggestion = suggestionFor(machine, previousExercise, 0, Boolean(exercise.unilateral));
     card.querySelector(".next-target").textContent = firstSuggestion
-      ? `Nächstes Ziel: ${formatNumber(firstSuggestion.weight)} kg × ${firstSuggestion.reps} Wdh.`
+      ? `Nächstes Ziel: ${firstSuggestion.text.replace("Vorschlag: ", "")}`
       : "Noch kein vorheriges Training";
     const previousPanel = card.querySelector(".previous-workout");
     if (previousWorkout && previousExercise) {
+      const previousExerciseNumber = previousWorkout.exercises.indexOf(previousExercise) + 1;
       const previousSets = previousExercise.sets
-        .filter((set) => set.weight !== null && set.reps !== null)
-        .map((set) => `${formatNumber(set.weight)} kg × ${set.reps} Wdh.`);
+        .map((set) => formatExerciseSet(set, previousExercise.unilateral))
+        .filter(Boolean);
       previousPanel.textContent = previousSets.length
-        ? `${previousWorkout.category ? `${workoutSplitName(previousWorkout)} · ` : ""}${formatWorkoutDate(previousWorkout.date)} · ${previousSets.join(" · ")}`
-        : `${formatWorkoutDate(previousWorkout.date)} · Keine Sätze eingetragen`;
+        ? `Übung ${previousExerciseNumber} · ${previousWorkout.category ? `${workoutSplitName(previousWorkout)} · ` : ""}${formatWorkoutDate(previousWorkout.date)} · ${previousSets.join(" · ")}`
+        : `Übung ${previousExerciseNumber} · ${formatWorkoutDate(previousWorkout.date)} · Keine Sätze eingetragen`;
     } else {
       previousPanel.textContent = "Für diese Maschine gibt es noch kein früheres Training.";
     }
@@ -1256,19 +1322,39 @@ function renderWorkout() {
     }
 
     const rows = card.querySelector(".set-rows");
+    const setsWrap = card.querySelector(".sets-wrap");
+    const unilateralCheckbox = card.querySelector(".unilateral-checkbox");
+    unilateralCheckbox.checked = Boolean(exercise.unilateral);
+    setsWrap.classList.toggle("is-unilateral", Boolean(exercise.unilateral));
+    card.querySelector(".set-heading-left").textContent = exercise.unilateral ? "Links (kg)" : "Gewicht (kg)";
+    card.querySelector(".set-heading-right").classList.toggle("is-hidden", !exercise.unilateral);
     exercise.sets.forEach((set, index) => {
-      const suggestion = suggestionFor(machine, previousExercise, index);
+      const suggestion = suggestionFor(machine, previousExercise, index, Boolean(exercise.unilateral));
       const row = document.createElement("div");
       row.className = "set-row";
+      const weightInputs = exercise.unilateral
+        ? `<input class="set-weight-left" data-weight-side="left" type="number" min="0" max="10000" step="0.01" inputmode="decimal" aria-label="Gewicht links in Kilogramm, Satz ${index + 1}">
+          <input class="set-weight-right" data-weight-side="right" type="number" min="0" max="10000" step="0.01" inputmode="decimal" aria-label="Gewicht rechts in Kilogramm, Satz ${index + 1}">`
+        : `<input class="set-weight" data-weight-side="both" type="number" min="0" max="10000" step="0.01" inputmode="decimal" aria-label="Gewicht in Kilogramm, Satz ${index + 1}">`;
       row.innerHTML = `
         <span class="set-number">${index + 1}</span>
-        <input type="number" min="0" max="10000" step="0.1" inputmode="decimal" aria-label="Gewicht in Kilogramm, Satz ${index + 1}">
-        <input type="number" min="0" max="1000" step="1" inputmode="numeric" aria-label="Wiederholungen, Satz ${index + 1}">
+        ${weightInputs}
+        <input data-set-field="reps" type="number" min="0" max="1000" step="1" inputmode="numeric" aria-label="Wiederholungen, Satz ${index + 1}">
         <span class="suggestion"></span>
         <button class="icon-button remove-set" type="button" aria-label="Satz ${index + 1} entfernen" title="Satz entfernen">×</button>`;
-      const inputs = row.querySelectorAll("input");
-      inputs[0].value = set.weight ?? "";
-      inputs[1].value = set.reps ?? "";
+      const bothWeightInput = row.querySelector('[data-weight-side="both"]');
+      const leftWeightInput = row.querySelector('[data-weight-side="left"]');
+      const rightWeightInput = row.querySelector('[data-weight-side="right"]');
+      if (bothWeightInput) {
+        bothWeightInput.value = set.weight ?? "";
+      }
+      if (leftWeightInput) {
+        leftWeightInput.value = set.weightLeft ?? "";
+      }
+      if (rightWeightInput) {
+        rightWeightInput.value = set.weightRight ?? "";
+      }
+      row.querySelector('[data-set-field="reps"]').value = set.reps ?? "";
       row.querySelector(".suggestion").textContent = suggestion?.text ?? "Noch kein Vorschlag";
       row.dataset.setIndex = String(index);
       rows.append(row);
@@ -1276,6 +1362,25 @@ function renderWorkout() {
 
     card.querySelector(".remove-exercise").addEventListener("click", () => {
       workout.exercises = workout.exercises.filter((entry) => entry !== exercise);
+      saveState();
+      render();
+    });
+
+    unilateralCheckbox.addEventListener("change", () => {
+      exercise.unilateral = unilateralCheckbox.checked;
+      for (const set of exercise.sets) {
+        if (exercise.unilateral) {
+          if (set.weightLeft === null || set.weightLeft === undefined) {
+            set.weightLeft = set.weight;
+          }
+          if (set.weightRight === null || set.weightRight === undefined) {
+            set.weightRight = set.weight;
+          }
+          set.weight = null;
+        } else {
+          set.weight = set.weightLeft ?? set.weightRight ?? set.weight ?? null;
+        }
+      }
       saveState();
       render();
     });
@@ -1292,8 +1397,16 @@ function renderWorkout() {
       const row = input.closest(".set-row");
       const set = exercise.sets[Number(row.dataset.setIndex)];
       const value = input.value === "" ? null : Number(input.value);
-      if (input.getAttribute("aria-label").startsWith("Gewicht")) {
+      if (input.dataset.weightSide === "left") {
+        set.weightLeft = value;
+      } else if (input.dataset.weightSide === "right") {
+        set.weightRight = value;
+      } else if (input.dataset.weightSide === "both") {
         set.weight = value;
+        if (set.weightLeft !== undefined || set.weightRight !== undefined) {
+          set.weightLeft = value;
+          set.weightRight = value;
+        }
       } else {
         set.reps = value === null ? null : Math.trunc(value);
       }
@@ -1312,10 +1425,12 @@ function renderWorkout() {
     });
 
     card.querySelector(".add-set").addEventListener("click", () => {
-      const suggestion = suggestionFor(machine, previousExercise, exercise.sets.length);
+      const suggestion = suggestionFor(machine, previousExercise, exercise.sets.length, Boolean(exercise.unilateral));
       exercise.sets.push({
         weight: suggestion?.weight ?? null,
-        reps: suggestion?.reps ?? null,
+        weightLeft: suggestion?.weightLeft ?? null,
+        weightRight: suggestion?.weightRight ?? null,
+        reps: null,
       });
       saveState();
       render();
@@ -1497,7 +1612,7 @@ function appendFoodEntries(container, entries) {
     const row = document.createElement("div");
     row.className = "detail-food-row";
     const name = document.createElement("strong");
-    name.textContent = `${entry.mealOrder}. Mahlzeit · ${entry.name}`;
+    name.textContent = `${entry.mealOrder}. Mahlzeit${entry.name ? ` · ${entry.name}` : ""}`;
     const totals = document.createElement("span");
     totals.textContent = `${formatNumber(entry.calories)} kcal · ${formatNumber(entry.protein)} g Protein`;
     row.append(name, totals);
@@ -1630,12 +1745,12 @@ function appendTrainingDetails(container, workouts) {
     edit.textContent = "Training bearbeiten";
     edit.addEventListener("click", () => startHistoryWorkoutEdit(workout.date, workout));
     section.append(title, edit);
-    for (const exercise of workout.exercises) {
+    for (const [exerciseIndex, exercise] of workout.exercises.entries()) {
       const profile = profileForExercise(exercise, true);
       const machine = document.createElement("div");
       machine.className = "detail-machine";
       const name = document.createElement("strong");
-      name.textContent = profile?.name ?? "Unbekannte Maschine";
+      name.textContent = `${exerciseIndex + 1}. ${profile?.name ?? "Unbekannte Maschine"}`;
       const setup = document.createElement("p");
       setup.textContent = [
         profile?.muscleGroup,
@@ -1644,8 +1759,8 @@ function appendTrainingDetails(container, workouts) {
       ].filter(Boolean).join(" · ");
       const sets = document.createElement("p");
       const completedSets = exercise.sets
-        .filter((set) => set.weight !== null && set.reps !== null)
-        .map((set) => `${formatNumber(set.weight)} kg × ${set.reps} Wdh.`);
+        .map((set) => formatExerciseSet(set, exercise.unilateral))
+        .filter(Boolean);
       sets.textContent = completedSets.length > 0 ? completedSets.join(" · ") : "Keine Sätze eingetragen";
       machine.append(name);
       if (setup.textContent) {
@@ -2185,7 +2300,11 @@ function renderNutrition() {
     mealName.textContent = entry.name;
     const nutrition = document.createElement("p");
     nutrition.textContent = `${formatNumber(entry.calories)} kcal · ${formatNumber(entry.protein)} g Protein`;
-    description.append(name, mealName, nutrition);
+    description.append(name);
+    if (entry.name) {
+      description.append(mealName);
+    }
+    description.append(nutrition);
     const actions = document.createElement("div");
     actions.className = "food-actions";
     const edit = document.createElement("button");
@@ -2931,9 +3050,9 @@ elements.foodForm.addEventListener("submit", (event) => {
   const name = elements.foodName.value.trim();
   const calories = Number(elements.foodCalories.value);
   const protein = Number(elements.foodProtein.value);
-  if (!name || !Number.isInteger(calories) || calories < 0
+  if (!Number.isInteger(calories) || calories < 0
     || !Number.isFinite(protein) || protein < 0 || !Number.isInteger(protein * 10)) {
-    showNotice("Bitte gib einen Namen und gültige Werte für Kalorien und Protein ein.");
+    showNotice("Bitte gib gültige Werte für Kalorien und Protein ein.");
     return;
   }
   if (!selectedNutritionDate || !nutritionDayFor(selectedNutritionDate)) {
