@@ -511,7 +511,7 @@ h3 {
 
 .sets-wrap.is-unilateral .set-head,
 .sets-wrap.is-unilateral .set-row {
-  grid-template-columns: 52px minmax(70px, 1fr) minmax(70px, 1fr) minmax(75px, 1fr) minmax(120px, 1.3fr) 35px;
+  grid-template-columns: 52px minmax(75px, 1fr) minmax(70px, 1fr) minmax(70px, 1fr) minmax(120px, 1.3fr) 35px;
 }
 
 .set-head {
@@ -1419,7 +1419,7 @@ h3,
 
   .sets-wrap.is-unilateral .set-head,
   .sets-wrap.is-unilateral .set-row {
-    grid-template-columns: 34px minmax(48px, 1fr) minmax(48px, 1fr) minmax(54px, 1fr) 30px;
+    grid-template-columns: 34px minmax(56px, 1fr) minmax(54px, 1fr) minmax(54px, 1fr) 30px;
   }
 
   .set-head .suggestion-heading,
@@ -1933,6 +1933,7 @@ h3,
 
 .workout-session-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;

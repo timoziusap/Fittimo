@@ -12,26 +12,8 @@ const DEFAULT_WORKOUT_SPLITS = [
   { id: "split-arms", name: "Arme", muscleGroups: ["Brachiales", "Bizeps", "Trizeps"] },
 ];
 const DAILY_MOTIVATION = [
-  { text: "Du musst heute niemandem etwas beweisen. Halte einfach dein Wort an dich selbst: antreten, konzentriert bleiben und den nächsten Schritt gehen." },
-  { text: "Fortschritt fühlt sich selten spektakulär an. Meist ist er die Entscheidung, heute wieder anzufangen, obwohl niemand zusieht." },
-  { text: "Du brauchst keinen perfekten Tag. Fang mit dem an, was du hast, und bring dich mit jedem Satz deinem Ziel ein Stück näher." },
-  { text: "Dein Körper verändert sich nicht durch große Versprechen, sondern durch kleine Entscheidungen, die du auch an gewöhnlichen Tagen durchziehst." },
-  { text: "Wenn du heute nur ein Stück weiterkommst als gestern, war es kein verlorener Tag. Bleib dran – Stärke wächst Schritt für Schritt." },
-  { text: "Leichte Tage testen deine Gewohnheiten. Schwierige Tage zeigen dir, was du aufgebaut hast. Bleib ruhig und mach weiter." },
-  { text: "Du musst nicht jedes Training gewinnen. Komm wieder, arbeite sauber und gib dem Fortschritt die Zeit, die er braucht." },
-  { text: "Motivation bringt dich an den Start. Disziplin hält dich auf Kurs, bis aus deinem Plan eine echte Veränderung wird." },
-  { text: "Jeder Satz, jede bewusste Mahlzeit und jede gute Pause gehört zu deinem Weg. Mach heute den nächsten Schritt mit Absicht." },
-  { text: "Fortschritt kommt nicht immer schnell. Doch wenn du dranbleibst, wird aus jedem unscheinbaren Training ein Teil deiner Stärke." },
-  { text: "Wenn dein innerer Schweinehund laut wird, antworte nicht mit Ausreden. Fang klein an – der erste Schritt bringt dich in Bewegung." },
-  { text: "Niemand sieht jede Entscheidung, die du triffst. Doch genau diese stillen Entscheidungen bauen die Stärke auf, auf die du stolz sein wirst." },
-  { text: "Eine starke Routine entsteht nicht in einem perfekten Monat, sondern an den Tagen, an denen du trotzdem auftauchst." },
-  { text: "Du darfst langsam gehen und Pausen brauchen. Gib dein Ziel nicht auf – Beständigkeit bringt dich weiter als Eile." },
-  { text: "Der nächste Schritt muss nicht groß sein. Er muss nur in die Richtung führen, in die du wirklich willst." },
-  { text: "Trainiere mit Plan, iss bewusst und gib dir die Zeit, die echte Veränderung braucht. Du bist bereits auf dem Weg." },
-  { text: "Nicht jeder Tag fühlt sich stark an. Trainiere trotzdem ehrlich, bleib geduldig und lass deine Konstanz den Rest erledigen." },
-  { text: "No human is limited.", author: "Eliud Kipchoge" },
-  { text: "Pressure is a privilege.", author: "Billie Jean King" },
-  { text: "Be quick, but don't hurry.", author: "John Wooden" },
+  { text: "It's you vs. you. Day for day." },
+  { text: "Im Leben geht es nicht darum, wie viel du austeilen kannst. Im Leben geht es darum, wie viel du einstecken kannst und trotzdem weitermachst.", author: "Rocky Balboa" },
 ];
 
 const elements = {
@@ -83,6 +65,7 @@ const elements = {
   machineChoices: document.querySelector("#machine-choices"),
   emptyMachineChoices: document.querySelector("#empty-machine-choices"),
   toggleAllMachines: document.querySelector("#toggle-all-machines"),
+  deleteHistoryWorkout: document.querySelector("#delete-history-workout"),
   finishWorkout: document.querySelector("#finish-workout"),
   workoutExercises: document.querySelector("#workout-exercises"),
   nutritionDay: document.querySelector("#nutrition-day"),
@@ -267,7 +250,9 @@ function isValidState(value) {
           isOptionalNumber(set.weight)
           && (set.weightLeft === undefined || isOptionalNumber(set.weightLeft))
           && (set.weightRight === undefined || isOptionalNumber(set.weightRight))
-          && (set.reps === null || Number.isInteger(set.reps)))))
+          && (set.reps === null || set.reps === undefined || Number.isInteger(set.reps))
+          && (set.repsLeft === undefined || set.repsLeft === null || Number.isInteger(set.repsLeft))
+          && (set.repsRight === undefined || set.repsRight === null || Number.isInteger(set.repsRight)))))
     && (value.activeWorkoutId === null || typeof value.activeWorkoutId === "string")
     && (value.foodEntries === undefined || (
       Array.isArray(value.foodEntries)
@@ -885,7 +870,7 @@ function renderHome() {
   elements.homeGreeting.textContent = `Guten Tag, ${activeDisplayName}`;
   elements.homeDate.textContent = `${weekday}, ${formatDate(date)}`;
   elements.dailyMotivation.textContent = motivation.text;
-  elements.motivationAttribution.textContent = motivation.author ? `— ${motivation.author}` : "";
+  elements.motivationAttribution.textContent = motivation.author ?? "";
   renderHomeTodos(date);
 }
 
@@ -991,6 +976,57 @@ function latestWorkoutForMachine(machineId, currentWorkout) {
       || (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))[0] ?? null;
 }
 
+function bestPerformanceForMachine(machineId, currentWorkout) {
+  let bestSet = null;
+  const maxDefined = (first, second) => first === null || first === undefined
+    ? second
+    : second === null || second === undefined
+      ? first
+      : Math.max(first, second);
+
+  for (const workout of state.workouts) {
+    if (workout.id === currentWorkout.id) {
+      continue;
+    }
+    for (const exercise of workout.exercises) {
+      if (exercise.machineId !== machineId) {
+        continue;
+      }
+      for (const set of exercise.sets) {
+        const sideWeights = [set.weightLeft, set.weightRight].filter(Number.isFinite);
+        const weight = set.weight ?? (sideWeights.length ? Math.max(...sideWeights) : null);
+        if (weight === null || weight === undefined) {
+          continue;
+        }
+        const repsLeft = exercise.unilateral
+          ? set.repsLeft ?? set.reps
+          : set.reps ?? set.repsLeft ?? set.repsRight;
+        const repsRight = exercise.unilateral
+          ? set.repsRight ?? set.reps
+          : set.reps ?? set.repsLeft ?? set.repsRight;
+        if ((repsLeft === null || repsLeft === undefined)
+            && (repsRight === null || repsRight === undefined)) {
+          continue;
+        }
+
+        if (!bestSet || weight > bestSet.weight) {
+          bestSet = { weight, repsLeft: repsLeft ?? null, repsRight: repsRight ?? null };
+        } else if (weight === bestSet.weight) {
+          bestSet.repsLeft = maxDefined(bestSet.repsLeft, repsLeft);
+          bestSet.repsRight = maxDefined(bestSet.repsRight, repsRight);
+        }
+      }
+    }
+  }
+
+  if (bestSet) {
+    bestSet.reps = bestSet.repsLeft === null || bestSet.repsRight === null
+      ? bestSet.repsLeft ?? bestSet.repsRight
+      : Math.min(bestSet.repsLeft, bestSet.repsRight);
+  }
+  return bestSet;
+}
+
 function trainingNumber(workout) {
   if (!workout.category) {
     return 0;
@@ -1002,49 +1038,52 @@ function trainingNumber(workout) {
   return categoryWorkouts.findIndex((entry) => entry.id === workout.id) + 1;
 }
 
-function suggestionFor(machine, previousExercise, setIndex, unilateral = false) {
-  const previousSet = previousExercise?.sets[setIndex];
-  if (!previousSet || previousSet.reps === null) {
+function suggestionFor(machine, previousSet, unilateral = false) {
+  if (!previousSet) {
     return null;
   }
 
-  const increaseWeight = (weight) => weight === null || weight === undefined
-    ? null
-    : previousSet.reps >= machine.maxReps ? weight + machine.increment : weight;
-  const nextReps = previousSet.reps >= machine.maxReps
-    ? machine.minReps
-    : Math.min(machine.maxReps, Math.max(machine.minReps, previousSet.reps + 1));
   if (unilateral) {
-    const previousLeft = previousExercise.unilateral
-      ? previousSet.weightLeft ?? previousSet.weightRight
-      : previousSet.weight;
-    const previousRight = previousExercise.unilateral
-      ? previousSet.weightRight ?? previousSet.weightLeft
-      : previousSet.weight;
-    const weightLeft = increaseWeight(previousLeft);
-    const weightRight = increaseWeight(previousRight);
-    if (weightLeft === null && weightRight === null) {
+    const repsLeft = previousSet.repsLeft ?? previousSet.reps;
+    const repsRight = previousSet.repsRight ?? previousSet.reps;
+    if ((repsLeft === null || repsLeft === undefined)
+        && (repsRight === null || repsRight === undefined)) {
       return null;
     }
-    const sideTargets = [
-      weightLeft === null ? "" : `Links ${formatNumber(weightLeft)} kg`,
-      weightRight === null ? "" : `Rechts ${formatNumber(weightRight)} kg`,
-    ].filter(Boolean);
+    const previousWeight = previousSet.weight ?? previousSet.weightLeft ?? previousSet.weightRight;
+    if (previousWeight === null || previousWeight === undefined) {
+      return null;
+    }
+    const increaseWeight = (repsLeft ?? 0) >= machine.maxReps
+      && (repsRight ?? 0) >= machine.maxReps;
+    const weight = increaseWeight ? previousWeight + machine.increment : previousWeight;
+    const nextReps = (reps) => reps === null || reps === undefined
+      ? null
+      : reps >= machine.maxReps
+        ? machine.minReps
+        : Math.min(machine.maxReps, Math.max(machine.minReps, reps + 1));
+    const nextRepsLeft = nextReps(repsLeft);
+    const nextRepsRight = nextReps(repsRight);
     return {
-      weightLeft,
-      weightRight,
-      reps: nextReps,
-      text: `Vorschlag: ${sideTargets.join(" · ")} · ${nextReps} Wdh.`,
+      weight,
+      repsLeft: nextRepsLeft,
+      repsRight: nextRepsRight,
+      text: `Vorschlag: ${formatNumber(weight)} kg · Links ${nextRepsLeft ?? "–"} / Rechts ${nextRepsRight ?? "–"} Wdh.`,
     };
   }
 
-  const previousWeight = previousExercise.unilateral
-    ? previousSet.weightLeft ?? previousSet.weightRight
-    : previousSet.weight;
-  const nextWeight = increaseWeight(previousWeight);
-  if (nextWeight === null) {
+  const previousReps = previousSet.reps ?? previousSet.repsLeft ?? previousSet.repsRight;
+  const previousWeight = previousSet.weight;
+  if (previousReps === null || previousReps === undefined
+      || previousWeight === null || previousWeight === undefined) {
     return null;
   }
+  const nextWeight = previousReps >= machine.maxReps
+    ? previousWeight + machine.increment
+    : previousWeight;
+  const nextReps = previousReps >= machine.maxReps
+    ? machine.minReps
+    : Math.min(machine.maxReps, Math.max(machine.minReps, previousReps + 1));
   return {
     weight: nextWeight,
     reps: nextReps,
@@ -1053,19 +1092,24 @@ function suggestionFor(machine, previousExercise, setIndex, unilateral = false) 
 }
 
 function formatExerciseSet(set, unilateral = false) {
-  if (set.reps === null) {
-    return null;
-  }
   if (unilateral) {
-    const sideWeights = [
-      set.weightLeft === null || set.weightLeft === undefined ? "" : `Links ${formatNumber(set.weightLeft)} kg`,
-      set.weightRight === null || set.weightRight === undefined ? "" : `Rechts ${formatNumber(set.weightRight)} kg`,
-    ].filter(Boolean);
-    return sideWeights.length ? `${sideWeights.join(" · ")} × ${set.reps} Wdh.` : null;
+    const weight = set.weight ?? set.weightLeft ?? set.weightRight;
+    const repsLeft = set.repsLeft ?? set.reps;
+    const repsRight = set.repsRight ?? set.reps;
+    if (weight === null || weight === undefined
+        || ((repsLeft === null || repsLeft === undefined)
+        && (repsRight === null || repsRight === undefined))) {
+      return null;
+    }
+    return `${formatNumber(weight)} kg × Links ${repsLeft ?? "–"} / Rechts ${repsRight ?? "–"} Wdh.`;
+  }
+  const reps = set.reps ?? set.repsLeft ?? set.repsRight;
+  if (reps === null || reps === undefined) {
+    return null;
   }
   return set.weight === null || set.weight === undefined
     ? null
-    : `${formatNumber(set.weight)} kg × ${set.reps} Wdh.`;
+    : `${formatNumber(set.weight ?? set.weightLeft ?? set.weightRight)} kg × ${reps} Wdh.`;
 }
 
 function photoFor(photoId) {
@@ -1180,6 +1224,7 @@ function renderMachineChoices(workout) {
 function renderWorkout() {
   const workout = activeWorkout();
   const isEditingHistoryWorkout = Boolean(historyEditingWorkoutId);
+  elements.deleteHistoryWorkout.classList.toggle("is-hidden", !isEditingHistoryWorkout || historyEditingNewWorkout);
   elements.workoutLanding.classList.toggle("is-hidden", Boolean(workout));
   elements.workoutSession.classList.toggle("is-hidden", !workout);
   elements.machineChoices.replaceChildren();
@@ -1238,6 +1283,7 @@ function renderWorkout() {
     }
     const previousWorkout = latestWorkoutForMachine(exercise.machineId, workout);
     const previousExercise = previousWorkout?.exercises.find((entry) => entry.machineId === exercise.machineId) ?? null;
+    const bestSet = bestPerformanceForMachine(exercise.machineId, workout);
     const card = document.createElement("article");
     card.className = "exercise-card";
     card.innerHTML = `
@@ -1263,7 +1309,7 @@ function renderWorkout() {
           <span>Einarmig</span>
         </label>
         <div class="set-head">
-          <span>Satz</span><span class="set-heading-left">Gewicht (kg)</span><span class="set-heading-right is-hidden">Rechts (kg)</span><span>Wdh.</span><span class="suggestion-heading">Nächstes Mal</span><span></span>
+          <span>Satz</span><span>Gewicht (kg)</span><span class="set-heading-reps-left">Wdh.</span><span class="set-heading-reps-right is-hidden">Rechts (Wdh.)</span><span class="suggestion-heading">Nächstes Mal</span><span></span>
         </div>
         <div class="set-rows"></div>
         <button class="add-set" type="button">＋ Satz hinzufügen</button>
@@ -1291,10 +1337,10 @@ function renderWorkout() {
       `Gewichtssprung ${formatNumber(machine.increment)} kg`,
     ].filter(Boolean);
     card.querySelector(".machine-settings").textContent = machineSettings.join(" · ");
-    const firstSuggestion = suggestionFor(machine, previousExercise, 0, Boolean(exercise.unilateral));
+    const firstSuggestion = suggestionFor(machine, bestSet, Boolean(exercise.unilateral));
     card.querySelector(".next-target").textContent = firstSuggestion
-      ? `Nächstes Ziel: ${firstSuggestion.text.replace("Vorschlag: ", "")}`
-      : "Noch kein vorheriges Training";
+      ? `Nächstes Ziel ab Bestwert: ${firstSuggestion.text.replace("Vorschlag: ", "")}`
+      : "Noch kein vollständiger Bestwert";
     const previousPanel = card.querySelector(".previous-workout");
     if (previousWorkout && previousExercise) {
       const previousExerciseNumber = previousWorkout.exercises.indexOf(previousExercise) + 1;
@@ -1326,35 +1372,30 @@ function renderWorkout() {
     const unilateralCheckbox = card.querySelector(".unilateral-checkbox");
     unilateralCheckbox.checked = Boolean(exercise.unilateral);
     setsWrap.classList.toggle("is-unilateral", Boolean(exercise.unilateral));
-    card.querySelector(".set-heading-left").textContent = exercise.unilateral ? "Links (kg)" : "Gewicht (kg)";
-    card.querySelector(".set-heading-right").classList.toggle("is-hidden", !exercise.unilateral);
+    card.querySelector(".set-heading-reps-left").textContent = exercise.unilateral ? "Links (Wdh.)" : "Wdh.";
+    card.querySelector(".set-heading-reps-right").classList.toggle("is-hidden", !exercise.unilateral);
     exercise.sets.forEach((set, index) => {
-      const suggestion = suggestionFor(machine, previousExercise, index, Boolean(exercise.unilateral));
+      const suggestion = suggestionFor(machine, bestSet, Boolean(exercise.unilateral));
       const row = document.createElement("div");
       row.className = "set-row";
-      const weightInputs = exercise.unilateral
-        ? `<input class="set-weight-left" data-weight-side="left" type="number" min="0" max="10000" step="0.01" inputmode="decimal" aria-label="Gewicht links in Kilogramm, Satz ${index + 1}">
-          <input class="set-weight-right" data-weight-side="right" type="number" min="0" max="10000" step="0.01" inputmode="decimal" aria-label="Gewicht rechts in Kilogramm, Satz ${index + 1}">`
-        : `<input class="set-weight" data-weight-side="both" type="number" min="0" max="10000" step="0.01" inputmode="decimal" aria-label="Gewicht in Kilogramm, Satz ${index + 1}">`;
+      const repsInputs = exercise.unilateral
+        ? `<input data-set-field="reps-left" type="number" min="0" max="1000" step="1" inputmode="numeric" aria-label="Wiederholungen links, Satz ${index + 1}">
+          <input data-set-field="reps-right" type="number" min="0" max="1000" step="1" inputmode="numeric" aria-label="Wiederholungen rechts, Satz ${index + 1}">`
+        : `<input data-set-field="reps" type="number" min="0" max="1000" step="1" inputmode="numeric" aria-label="Wiederholungen, Satz ${index + 1}">`;
       row.innerHTML = `
         <span class="set-number">${index + 1}</span>
-        ${weightInputs}
-        <input data-set-field="reps" type="number" min="0" max="1000" step="1" inputmode="numeric" aria-label="Wiederholungen, Satz ${index + 1}">
+        <input data-set-field="weight" type="number" min="0" max="10000" step="0.01" inputmode="decimal" aria-label="Gewicht in Kilogramm, Satz ${index + 1}">
+        ${repsInputs}
         <span class="suggestion"></span>
         <button class="icon-button remove-set" type="button" aria-label="Satz ${index + 1} entfernen" title="Satz entfernen">×</button>`;
-      const bothWeightInput = row.querySelector('[data-weight-side="both"]');
-      const leftWeightInput = row.querySelector('[data-weight-side="left"]');
-      const rightWeightInput = row.querySelector('[data-weight-side="right"]');
-      if (bothWeightInput) {
-        bothWeightInput.value = set.weight ?? "";
+      row.querySelector('[data-set-field="weight"]').value = set.weight ?? set.weightLeft ?? set.weightRight ?? "";
+      const repsInput = row.querySelector('[data-set-field="reps"]');
+      if (repsInput) {
+        repsInput.value = set.reps ?? set.repsLeft ?? set.repsRight ?? "";
+      } else {
+        row.querySelector('[data-set-field="reps-left"]').value = set.repsLeft ?? set.reps ?? "";
+        row.querySelector('[data-set-field="reps-right"]').value = set.repsRight ?? set.reps ?? "";
       }
-      if (leftWeightInput) {
-        leftWeightInput.value = set.weightLeft ?? "";
-      }
-      if (rightWeightInput) {
-        rightWeightInput.value = set.weightRight ?? "";
-      }
-      row.querySelector('[data-set-field="reps"]').value = set.reps ?? "";
       row.querySelector(".suggestion").textContent = suggestion?.text ?? "Noch kein Vorschlag";
       row.dataset.setIndex = String(index);
       rows.append(row);
@@ -1370,15 +1411,19 @@ function renderWorkout() {
       exercise.unilateral = unilateralCheckbox.checked;
       for (const set of exercise.sets) {
         if (exercise.unilateral) {
-          if (set.weightLeft === null || set.weightLeft === undefined) {
-            set.weightLeft = set.weight;
-          }
-          if (set.weightRight === null || set.weightRight === undefined) {
-            set.weightRight = set.weight;
-          }
-          set.weight = null;
+          set.weight = set.weight ?? set.weightLeft ?? set.weightRight ?? null;
+          set.repsLeft = set.repsLeft ?? set.reps ?? null;
+          set.repsRight = set.repsRight ?? set.reps ?? null;
+          delete set.weightLeft;
+          delete set.weightRight;
+          delete set.reps;
         } else {
-          set.weight = set.weightLeft ?? set.weightRight ?? set.weight ?? null;
+          set.weight = set.weight ?? set.weightLeft ?? set.weightRight ?? null;
+          set.reps = set.reps ?? set.repsLeft ?? set.repsRight ?? null;
+          delete set.weightLeft;
+          delete set.weightRight;
+          delete set.repsLeft;
+          delete set.repsRight;
         }
       }
       saveState();
@@ -1397,16 +1442,14 @@ function renderWorkout() {
       const row = input.closest(".set-row");
       const set = exercise.sets[Number(row.dataset.setIndex)];
       const value = input.value === "" ? null : Number(input.value);
-      if (input.dataset.weightSide === "left") {
-        set.weightLeft = value;
-      } else if (input.dataset.weightSide === "right") {
-        set.weightRight = value;
-      } else if (input.dataset.weightSide === "both") {
+      if (input.dataset.setField === "weight") {
         set.weight = value;
-        if (set.weightLeft !== undefined || set.weightRight !== undefined) {
-          set.weightLeft = value;
-          set.weightRight = value;
-        }
+        delete set.weightLeft;
+        delete set.weightRight;
+      } else if (input.dataset.setField === "reps-left") {
+        set.repsLeft = value === null ? null : Math.trunc(value);
+      } else if (input.dataset.setField === "reps-right") {
+        set.repsRight = value === null ? null : Math.trunc(value);
       } else {
         set.reps = value === null ? null : Math.trunc(value);
       }
@@ -1425,12 +1468,15 @@ function renderWorkout() {
     });
 
     card.querySelector(".add-set").addEventListener("click", () => {
-      const suggestion = suggestionFor(machine, previousExercise, exercise.sets.length, Boolean(exercise.unilateral));
+      const suggestion = suggestionFor(machine, bestSet, Boolean(exercise.unilateral));
       exercise.sets.push({
         weight: suggestion?.weight ?? null,
-        weightLeft: suggestion?.weightLeft ?? null,
-        weightRight: suggestion?.weightRight ?? null,
-        reps: null,
+        ...(exercise.unilateral
+          ? {
+            repsLeft: suggestion?.repsLeft ?? null,
+            repsRight: suggestion?.repsRight ?? null,
+          }
+          : { reps: suggestion?.reps ?? null }),
       });
       saveState();
       render();
@@ -1799,6 +1845,12 @@ function historyDayFor(date) {
   };
 }
 
+function updateHistoryEditActions(selectedTab) {
+  for (const action of elements.historyEditActions.children) {
+    action.classList.toggle("is-hidden", action.dataset.historyAction !== selectedTab);
+  }
+}
+
 function startHistoryNutritionEdit(date) {
   if (!nutritionDayFor(date)) {
     const previousDay = state.nutritionDays
@@ -1879,23 +1931,25 @@ function openHistoryDetail(day) {
   elements.historyEditActions.replaceChildren();
   const nutritionEdit = document.createElement("button");
   nutritionEdit.className = "button button-secondary";
+  nutritionEdit.dataset.historyAction = "nutrition";
   nutritionEdit.type = "button";
   nutritionEdit.textContent = hasNutrition ? "Ernährung bearbeiten" : "Ernährung ergänzen";
   nutritionEdit.addEventListener("click", () => startHistoryNutritionEdit(day.date));
   const addWorkout = document.createElement("button");
   addWorkout.className = "button button-secondary";
+  addWorkout.dataset.historyAction = "training";
   addWorkout.type = "button";
   addWorkout.textContent = "Trainingstag ergänzen";
   addWorkout.addEventListener("click", () => startHistoryWorkoutEdit(day.date));
   elements.historyEditActions.append(nutritionEdit, addWorkout);
-  nutritionTab.classList.toggle("is-hidden", !hasNutrition);
-  trainingTab.classList.toggle("is-hidden", !hasTraining);
-  elements.detailNutrition.classList.toggle("is-hidden", !hasNutrition);
-  elements.detailTraining.classList.toggle("is-hidden", hasNutrition || !hasTraining);
-  elements.detailTodos.classList.toggle("is-hidden", hasNutrition || hasTraining || !hasTodos);
-  nutritionTab.classList.toggle("is-active", hasNutrition);
-  trainingTab.classList.toggle("is-active", !hasNutrition && hasTraining);
-  todoTab.classList.toggle("is-active", !hasNutrition && !hasTraining && hasTodos);
+  const activeTab = hasNutrition ? "nutrition" : hasTraining ? "training" : hasTodos ? "todos" : "nutrition";
+  updateHistoryEditActions(activeTab);
+  nutritionTab.classList.toggle("is-active", activeTab === "nutrition");
+  trainingTab.classList.toggle("is-active", activeTab === "training");
+  todoTab.classList.toggle("is-active", activeTab === "todos");
+  elements.detailNutrition.classList.toggle("is-hidden", activeTab !== "nutrition");
+  elements.detailTraining.classList.toggle("is-hidden", activeTab !== "training");
+  elements.detailTodos.classList.toggle("is-hidden", activeTab !== "todos");
 
   if (hasNutrition) {
     const progress = document.createElement("div");
@@ -1903,9 +1957,19 @@ function openHistoryDetail(day) {
     appendNutritionProgress(progress, day.nutrition, nutritionEntriesFor(day.date));
     elements.detailNutrition.append(progress);
     appendFoodEntries(elements.detailNutrition, nutritionEntriesFor(day.date));
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "detail-empty";
+    empty.textContent = "Für diesen Tag ist keine Ernährung dokumentiert.";
+    elements.detailNutrition.append(empty);
   }
   if (hasTraining) {
     appendTrainingDetails(elements.detailTraining, day.workouts);
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "detail-empty";
+    empty.textContent = "Für diesen Tag ist kein Training dokumentiert.";
+    elements.detailTraining.append(empty);
   }
   if (hasTodos) {
     appendTodoDetails(elements.detailTodos, day.todos);
@@ -2559,6 +2623,7 @@ elements.detailTabs.addEventListener("click", (event) => {
   elements.detailNutrition.classList.toggle("is-hidden", selectedTab !== "nutrition");
   elements.detailTraining.classList.toggle("is-hidden", selectedTab !== "training");
   elements.detailTodos.classList.toggle("is-hidden", selectedTab !== "todos");
+  updateHistoryEditActions(selectedTab);
 });
 
 elements.toggleCompletedTodos.addEventListener("click", () => {
@@ -2696,6 +2761,38 @@ elements.workoutWarmup.addEventListener("change", () => {
 elements.toggleAllMachines.addEventListener("click", () => {
   showAllWorkoutMachines = !showAllWorkoutMachines;
   renderWorkout();
+});
+
+elements.deleteHistoryWorkout.addEventListener("click", () => {
+  const workout = activeWorkout();
+  if (!historyEditingWorkoutId || historyEditingNewWorkout || !workout) {
+    return;
+  }
+  if (!window.confirm(`Trainingstag vom ${formatDate(workout.date)} wirklich löschen? Dieser Schritt kann nicht rückgängig gemacht werden.`)) {
+    return;
+  }
+
+  const workoutIndex = state.workouts.findIndex((entry) => entry.id === workout.id);
+  if (workoutIndex < 0) {
+    showNotice("Der Trainingstag konnte nicht gefunden werden.");
+    return;
+  }
+  const returnDate = historyEditingDate ?? workout.date;
+  state.workouts.splice(workoutIndex, 1);
+  if (!saveState()) {
+    state.workouts.splice(workoutIndex, 0, workout);
+    return;
+  }
+
+  historyEditingWorkoutId = null;
+  historyEditingDate = null;
+  historyEditingNewWorkout = false;
+  render();
+  showView("history");
+  const day = historyDayFor(returnDate);
+  if (day.workouts.length || day.nutrition || day.todos?.items.length) {
+    openHistoryDetail(day);
+  }
 });
 
 elements.finishWorkout.addEventListener("click", () => {
